@@ -11,10 +11,10 @@
    * @typedef {{id:string|null, name:string|null, code:string|null, term:CBFTerm|null, url:string|null}} CBFCourse
    * @typedef {{id:string|null, name:string, score:CBFScore|null, pageNumbers:number[]}} CBFQuestion
    * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, text:string, author:string|null, authorRole:'ta'|'instructor'|'unknown', x:number, y:number, source:string}} CBFComment
-   * @typedef {{id:string, name:string, url:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, questions:CBFQuestion[], questionScores:object[], feedback:CBFComment[], rubric:CBFRubricCriterion[], submissionPages:CBFSubmissionPage[]}} CBFAssessment
+   * @typedef {{id:string, name:string, url:string, status:'unknown'|'pending'|'graded'|'submitted'|'not-submitted'|'upcoming', dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, questions:CBFQuestion[], questionScores:object[], feedback:CBFComment[], rubric:CBFRubricCriterion[], submissionPages:CBFSubmissionPage[]}} CBFAssessment
    * @typedef {{id:string|null, criterion:string, score:CBFScore|null, feedback:string|null}} CBFRubricCriterion
    * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, image:{url:string|null, alt:string|null, width:number|null, height:number|null}|null, annotations:{count:number,types:string[]}}} CBFSubmissionPage
-   * @typedef {{schemaVersion:1, pageType:'course'|'assessment'|'unknown', url:string|null, extractedAt:string, course:object|null, term:CBFTerm|null, assessments:CBFAssessmentSummary[], assessment:object|null, availability:object, warnings:string[]}} CBFExtraction
+   * @typedef {{schemaVersion:1, pageType:'course'|'assessment'|'unknown', url:string|null, extractedAt:string, course:CBFCourse|null, term:CBFTerm|null, assessments:CBFAssessmentSummary[], assessment:CBFAssessment|null, availability:{courses:boolean, assessments:boolean, scores:boolean, questionScores:boolean, feedback:boolean, rubric:boolean, annotatedSubmissionImages:boolean}, warnings:string[]}} CBFExtraction
    */
 
   const COURSE_PATH = /^\/student\/courses\/([^/]+)\/?$/;
