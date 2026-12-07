@@ -118,6 +118,8 @@ test('assessment fixture extracts score, question, feedback, rubric, and accessi
 test('score and term normalization reject ambiguous or invalid values',()=>{
   assert.equal(extract.parseScore('Awaiting grade'),null);
   assert.equal(extract.parseScore('Score: 4 / 0'),null);
+  assert.equal(extract.gradingStatus('Not submitted'),'not-submitted');
+  assert.equal(extract.gradingStatus('Awaiting feedback'),'pending');
   assert.deepEqual(JSON.parse(JSON.stringify(extract.parseScore('4 / 5'))),{earned:4,possible:5,raw:'4 / 5'});
   assert.equal(extract.termFrom('Course page'),null);
   assert.equal(extract.route('https://example.com/student/assessments/x').type,'unknown');
