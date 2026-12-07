@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="extension/manifest.json"><img alt="Extension version 1.2.1" src="https://img.shields.io/badge/version-1.2.1-4338ca"></a>
+  <a href="extension/manifest.json"><img alt="Extension version 1.2.2" src="https://img.shields.io/badge/version-1.2.2-4338ca"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-64748b"></a>
 </p>
 

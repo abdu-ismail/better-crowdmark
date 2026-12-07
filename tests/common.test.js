@@ -22,3 +22,13 @@ test('bulk export accepts SPA navigation while restricting origin and routes',()
  assert.equal(CBFCommon.bulkTarget(sender,'https://app.crowdmark.com/student/courses',target),null);
  assert.equal(CBFCommon.bulkTarget(sender,course,'https://evil.example/student/assessments/test'),null);
 });
+
+test('Crowdmark image assets allow assignment and exam path formats without external hosts',()=>{
+ for(const path of ['/assignments/123/exam_pages/abc','/exams/123/pages/abc','/pages/abc.png'])assert.equal(CBFCommon.assetURL('https://assets.crowdmark.com'+path),'https://assets.crowdmark.com'+path);
+ for(const url of ['https://example.com/a.png','https://assets.crowdmark.com.evil.example/a.png','http://assets.crowdmark.com/a.png','https://user@assets.crowdmark.com/a.png'])assert.equal(CBFCommon.assetURL(url),null);
+});
+test('image download checks raster signatures independently of content type',()=>{
+ assert.equal(CBFCommon.rasterMime(Uint8Array.of(255,216,255)),'image/jpeg');
+ assert.equal(CBFCommon.rasterMime(Uint8Array.of(137,80,78,71)),'image/png');
+ assert.equal(CBFCommon.rasterMime(new TextEncoder().encode('<html>')) ,null);
+});

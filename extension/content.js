@@ -79,9 +79,31 @@
   async function imageFrom(src){const im=new Image();im.src=src;await im.decode();return im;}
   async function sourceImage(page){
     const src=$('img[alt="Page of student work"],img.cm-aspect-img',page);
+    if(!src)throw Error('Submission image missing');
+    src.loading='eager';
+    // Let the browser resolve srcset/lazy-loaded images and decode the actual page.
+    await Promise.race([src.decode().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
     const url=src.currentSrc||src.src;
-    const result=await chrome.runtime.sendMessage({type:'CBF_IMAGE',url});
-    if(result?.error)throw Error(result.error);
+    if(!url)throw Error('Submission image has no source');
+    // Local, same-origin or CORS-enabled images can be exported directly.
+    if(src.naturalWidth>1&&src.naturalHeight>1){
+      try{const probe=el('canvas');probe.width=probe.height=1;const ctx=probe.getContext('2d');ctx.drawImage(src,0,0,1,1);ctx.getImageData(0,0,1,1);return src;}catch{}
+    }
+    if(/^data:image\/(jpeg|png|webp|gif);/i.test(url)||url.startsWith('blob:https://app.crowdmark.com/'))return imageFrom(url);
+    let parsed;
+    try{parsed=new URL(url,location.href);}catch{throw Error('Invalid submission image source');}
+    if(parsed.origin===location.origin){
+      const response=await fetch(parsed.href,{credentials:'same-origin',redirect:'error'});
+      if(!response.ok)throw Error('Page image unavailable ('+response.status+')');
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      const mime=CBFCommon.rasterMime(bytes);
+      if(!mime||bytes.length>25e6)throw Error('Invalid page image response');
+      const local=URL.createObjectURL(new Blob([bytes],{type:mime}));
+      try{return await imageFrom(local);}finally{URL.revokeObjectURL(local);}
+    }
+    if(!CBFCommon.assetURL(parsed.href))throw Error('Unsupported page image host: '+parsed.hostname);
+    const result=await chrome.runtime.sendMessage({type:'CBF_IMAGE',url:parsed.href});
+    if(!result?.data)throw Error(result?.error||'Page image download failed');
     return imageFrom(result.data);
   }
   async function drawMarks(ctx,page,w,h){
@@ -103,6 +125,7 @@
   }
   async function renderPage(p,feedback){
     const image=await sourceImage(p.page),w=image.naturalWidth,h=image.naturalHeight;
+    if(w<2||h<2)throw Error('Submission image has not loaded yet; retry the export');
     const canvas=el('canvas');canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0);
     if(!feedback)return canvas;
