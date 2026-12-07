@@ -127,3 +127,28 @@ test('missing student-visible fields return warnings instead of throwing',()=>{
   assert.equal(result.assessment.score,null);
   assert.deepEqual(JSON.parse(JSON.stringify(result.warnings)),['no-submission-pages-found','overall-score-unavailable','visible-feedback-unavailable','visible-rubric-unavailable']);
 });
+
+test('observer re-extracts asynchronous course updates and ignores extension-only changes',async()=>{
+  let observer;
+  context.MutationObserver=class{
+    constructor(callback){this.callback=callback;observer=this;}
+    observe(){}
+    disconnect(){}
+  };
+  const doc=makeDocument(fixtures.coursePage),seen=[];
+  context.location={href:fixtures.coursePage.url};
+  const stop=extract.observe(result=>seen.push(result),{document:doc,debounceMs:1,ignoreMutation:mutation=>mutation.extensionOnly===true});
+  assert.equal(seen.length,1);
+  const next=makeNode({tag:'article',attrs:{'data-testid':'assessment-card'},children:[
+    {tag:'a',attrs:{href:'https://app.crowdmark.com/student/assessments/quiz-two'},text:'Quiz 2'}
+  ]},doc);
+  doc.children.push(next);
+  observer.callback([{target:doc}]);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(seen.length,2);
+  assert.equal(seen[1].assessments.length,2);
+  observer.callback([{target:doc,extensionOnly:true}]);
+  await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(seen.length,2);
+  stop();
+});
