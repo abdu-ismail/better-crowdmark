@@ -180,6 +180,8 @@
     let clone;
     try { clone = node?.cloneNode?.(true); } catch { clone = null; }
     if (!clone) return text(node);
+    const originalNodes = safeQuery(node, '*'), clonedNodes = safeQuery(clone, '*');
+    originalNodes.forEach((original, index) => { if (!visible(original)) clonedNodes[index]?.remove?.(); });
     for (const math of safeQuery(clone, '.MathJax')) {
       const accessible = first(math, ['.MJX_Assistive_MathML']);
       if (accessible && root.document?.createTextNode) math.replaceWith(root.document.createTextNode(text(accessible)));
