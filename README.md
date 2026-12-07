@@ -1,39 +1,80 @@
-# Better Crowdmark
+<p align="center">
+  <img src="assets/logo.png" alt="BetterCrowdmark logo" width="120">
+</p>
 
-An unofficial Chrome/Brave extension that makes returned Crowdmark assignments easier to review and export. It does not modify grades, submissions or server data.
+<h1 align="center">BetterCrowdmark</h1>
+
+<p align="center"><strong>Clearer feedback. Better annotations. Downloadable assignments.</strong></p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <a href="extension/manifest.json"><img alt="Extension version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-4338ca"></a>
+  <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-64748b"></a>
+</p>
+
+---
+
+BetterCrowdmark is an independent browser extension for students reviewing returned [Crowdmark](https://app.crowdmark.com/) assessments. It makes grader comments easier to read and revisit, and lets you download your submitted work as a PDF without printing the surrounding website.
 
 ## Features
 
-- Feedback dashboard: comments grouped by question and page, copy all, jump to the submitted page.
-- Readable side cards for annotations, stacked vertically so comments do not overlap; on smaller screens cards appear below the work.
-- Toggle back to the original annotation bubbles in the feedback panel.
-- Native-style **Download PDF** menu next to Crowdmark's Print button.
-- **Without feedback:** only the submitted page images, in original order.
-- **With feedback:** original images, SVG grading marks and numbered comment markers, with readable comments above the relevant page.
-- MathJax comments converted to readable Unicode/plain text (complex equations may lose typesetting).
-- No print dialog, external libraries, tracking, or separate server.
+| Feature | What it does |
+| --- | --- |
+| Feedback dashboard | Collects comments by question and page, with a comment count, a copy-all option and links to the corresponding submission pages. |
+| Readable annotations | Displays comments in stacked cards beside the work on wide screens and beneath it on smaller screens. Switch back to the original bubbles whenever needed. |
+| Clean PDF export | Downloads the submitted page images in order, without feedback or website navigation. |
+| Annotated PDF export | Adds readable feedback above the relevant pages, numbered comment markers and supported SVG grading marks. |
+| Local processing | Generates PDFs in the browser, with no external PDF libraries, analytics or separate processing server. |
 
-## Install (Chrome, Brave, Edge)
+Mathematical comments are converted to readable text; complex equations may lose some formatting.
 
-1. Download/extract this repository or release ZIP.
-2. Open `chrome://extensions` (Brave: `brave://extensions`).
-3. Enable Developer mode, choose **Load unpacked**, and select the `extension` directory (the one containing manifest.json).
-4. Refresh your returned Crowdmark assessment.
+## Installation
 
-## Use
+BetterCrowdmark is a Manifest V3 extension for Chromium-based desktop browsers, including Chrome, Brave and Edge. Install it manually from the repository.
 
-Click **Feedback** at bottom right to review all comments or switch between side cards and original bubbles. In the assessment toolbar select **Download PDF** and choose an export mode. Enable Crowdmark's own feedback display for annotated downloads. The browser saves the PDF directly.
+1. [Download the source ZIP](https://github.com/abdu-ismail/better-crowdmark/archive/refs/heads/main.zip) and extract it.
+2. Open your browser's extension manager: `chrome://extensions`, `brave://extensions` or `edge://extensions`.
+3. Enable **Developer mode**, select **Load unpacked**, and choose the extracted [`extension`](extension/) folder containing `manifest.json`.
+4. Open or refresh a returned assessment on Crowdmark.
 
-## Privacy and permissions
+No build step or dependency installation is required.
 
-The content script runs on app.crowdmark.com. The background worker requests only assignment page images from assets.crowdmark.com using signed image URLs already present in the page, with credentials omitted. PDF construction happens locally. No data is sent to an unrelated service, persisted by the extension, or included in this repository.
+## Usage
 
-## Development
+**Review feedback.** Open the **Feedback** panel in the bottom-right corner to read or copy comments, jump to a submission page or switch annotation layouts.
 
-No build or dependency installation is needed. Load the extension directory unpacked. Run `node --test tests/*.test.js` and `node --check extension/content.js` for basic checks.
+**Download an assignment.** Select **Download PDF** beside Crowdmark's Print button, then choose an option:
 
-### Limitations
+- **With feedback:** includes available comments and supported grading annotations. Keep Crowdmark's feedback display enabled.
+- **Without feedback:** includes only your submitted page images.
 
-Exports reconstruct the visible returned submission from Crowdmark's page images; they are not the originally uploaded editable PDF binary. Handwritten SVG marks are rasterized. Feedback length can increase PDF page height. The extension depends on Crowdmark's current DOM and signed image URLs. If those expire, reload the assessment. Compatibility with all Crowdmark assessment formats has not yet been verified.
+Downloads are reconstructed from the page images available in Crowdmark, not the original uploaded PDF file. Annotated exports may have taller pages. Compatibility with every assessment format has not been verified; if an image link expires, refresh the assessment.
 
-Not affiliated with or endorsed by Crowdmark.
+## Privacy
+
+The extension runs on `app.crowdmark.com`. Its background worker retrieves assignment images from `assets.crowdmark.com` using image URLs already available on the page. It does not modify grades or submissions, store assessment data persistently, or send assignment data to unrelated services.
+
+## Contributing
+
+Suggestions, fixes and compatibility reports are welcome.
+
+- [Open an issue](https://github.com/abdu-ismail/better-crowdmark/issues/new) with your browser, extension version, steps to reproduce and expected behavior. Remove personal information from any screenshots.
+- For code changes, fork the repository, make your changes and open a pull request. Only submit code or assets you have permission to contribute under the project license.
+- Run `node --test tests/*.test.js` and review the [manual testing checklist](docs/TESTING.md) before submitting changes.
+
+## License
+
+BetterCrowdmark's original project code is **source-available for noncommercial use** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, modify and share it within the license's permitted scope, retaining the required attribution and license notices.
+
+Commercial exploitation, including selling the extension or its modified versions for profit, is not authorized by the project's noncommercial licensing policy; contact the [maintainer](https://github.com/abdu-ismail) for separate written commercial permission. The license itself defines permitted uses, including specified institutional uses. It is not an OSI-approved open-source license. Third-party materials and branding are not relicensed by this project.
+
+---
+
+BetterCrowdmark is an independent project and is not affiliated with, sponsored by or endorsed by Crowdmark.
