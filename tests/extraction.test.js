@@ -1,0 +1,118 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const fixtures=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/crowdmark-anonymized.json'),'utf8'));
+
+function splitGroups(selector){
+  const groups=[];let part='',depth=0,quote='';
+  for(const char of selector){
+    if(quote){part+=char;if(char===quote)quote='';continue;}
+    if(char==='"'||char==="'"){quote=char;part+=char;continue;}
+    if(char==='[')depth++;if(char===']')depth--;
+    if(char===','&&depth===0){groups.push(part.trim());part='';}else part+=char;
+  }
+  if(part.trim())groups.push(part.trim());return groups;
+}
+function matchCompound(node,compound){
+  const tag=compound.match(/^([A-Za-z][\w-]*|\*)/)?.[1];
+  if(tag&&tag!=='*'&&node.tagName!==tag.toUpperCase())return false;
+  const attrs=[...compound.matchAll(/\[([^\]]+)\]/g)];
+  for(const [,expression] of attrs){
+    const match=expression.match(/^([\w:-]+)\s*(\*=|=)?\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))?\s*(i)?$/i);
+    if(!match)return false;
+    const [,name,operator,doubleQuoted,singleQuoted,bare,insensitive]=match;
+    const actual=node.getAttribute(name);if(actual===null)return false;
+    if(operator){const expected=doubleQuoted??singleQuoted??bare??'';const a=insensitive?actual.toLowerCase():actual,b=insensitive?expected.toLowerCase():expected;
+      if(operator==='='&&a!==b)return false;if(operator==='*='&&!a.includes(b))return false;}
+  }
+  for(const [,name] of compound.matchAll(/\.([\w-]+)/g))if(!node.className.split(/\s+/).includes(name))return false;
+  for(const [,name] of compound.matchAll(/#([\w-]+)/g))if(node.getAttribute('id')!==name)return false;
+  return true;
+}
+function matchesSelector(node,selector){
+  const parts=selector.trim().split(/\s+/);let current=node;
+  if(!matchCompound(current,parts[parts.length-1]))return false;
+  for(let i=parts.length-2;i>=0;i--){current=current.parentElement;while(current&&!matchCompound(current,parts[i]))current=current.parentElement;if(!current)return false;}
+  return true;
+}
+function makeNode(spec,parent=null){
+  const node={
+    tagName:(spec.tag||'div').toUpperCase(),attrs:spec.attrs||{},ownText:spec.text||'',parentElement:parent,children:[],
+    getAttribute(name){return Object.hasOwn(this.attrs,name)?String(this.attrs[name]):null;},
+    get textContent(){return [this.ownText,...this.children.map(child=>child.textContent)].filter(Boolean).join(' ');},
+    get innerText(){return this.textContent;},
+    get className(){return this.getAttribute('class')||'';},
+    get href(){return this.getAttribute('href')||'';},
+    get src(){return this.getAttribute('src')||'';},
+    get currentSrc(){return this.src;},
+    get alt(){return this.getAttribute('alt')||'';},
+    get width(){return this.getAttribute('width');},
+    get height(){return this.getAttribute('height');},
+    get hidden(){return this.attrs.hidden!==undefined;},
+    getClientRects(){return this.hidden||this.getAttribute('aria-hidden')==='true'?[]:[{}];},
+    querySelectorAll(selector){const results=[];const visit=parent=>{for(const child of parent.children){if(splitGroups(selector).some(group=>matchesSelector(child,group)))results.push(child);visit(child);}};visit(this);return results;},
+    matches(selector){return splitGroups(selector).some(group=>matchesSelector(this,group));}
+  };
+  node.children=(spec.children||[]).map(child=>makeNode(child,node));
+  node.nextElementSibling=()=>{const siblings=parent?.children||[];return siblings[siblings.indexOf(node)+1]||null;};
+  return node;
+}
+function makeDocument(fixture){
+  const doc=makeNode(fixture.tree);doc.title=fixture.title;doc.body=doc;
+  doc.location={href:fixture.url};return doc;
+}
+const source=fs.readFileSync(path.join(__dirname,'../extension/extraction.js'),'utf8');
+const context=vm.createContext({URL,Date,Map,Set,Array,Object,Number,String,RegExp,JSON,Math,clearTimeout,setTimeout});
+vm.runInContext(source,context);
+const extract=context.CBFExtract;
+
+test('course fixture yields normalized course, term, assessment dates, status, and score',()=>{
+  const result=extract.extract(makeDocument(fixtures.coursePage),fixtures.coursePage.url);
+  assert.equal(result.pageType,'course');
+  assert.equal(result.course.name,'MATH 150 - Fall 2026');
+  assert.equal(result.course.code,'MATH 150');
+  assert.deepEqual(JSON.parse(JSON.stringify(result.term)),{season:'Fall',year:2026,label:'Fall 2026'});
+  assert.equal(result.assessments.length,1);
+  assert.equal(result.assessments[0].id,'quiz-fixture');
+  assert.equal(result.assessments[0].name,'Quiz 1');
+  assert.equal(result.assessments[0].status,'graded');
+  assert.equal(result.assessments[0].dueAt,'2026-11-20T23:59:00.000Z');
+  assert.equal(result.assessments[0].score.earned,8);
+  assert.equal(result.assessments[0].score.possible,10);
+});
+
+test('assessment fixture extracts score, question, feedback, rubric, and accessible page metadata',()=>{
+  const result=extract.extract(makeDocument(fixtures.assessmentPage),fixtures.assessmentPage.url);
+  const assessment=result.assessment;
+  assert.equal(assessment.id,'quiz-fixture');
+  assert.equal(assessment.name,'Quiz 1');
+  assert.equal(assessment.status,'graded');
+  assert.deepEqual(JSON.parse(JSON.stringify(assessment.score)),{earned:8,possible:10,raw:'Score: 8 / 10'});
+  assert.equal(assessment.questions[0].id,'question-fixture');
+  assert.equal(assessment.questions[0].score.earned,2);
+  assert.equal(assessment.feedback[0].text,'State the induction hypothesis.');
+  assert.equal(assessment.feedback[0].authorRole,'ta');
+  assert.equal(assessment.rubric[0].criterion,'Proof structure');
+  assert.equal(assessment.rubric[0].score.possible,3);
+  assert.equal(assessment.submissionPages[0].image.url,'https://assets.crowdmark.com/pages/page-fixture.jpg');
+  assert.equal(assessment.submissionPages[0].annotations.types[0],'freeform');
+  assert.equal(result.availability.annotatedSubmissionImages,true);
+});
+
+test('score and term normalization reject ambiguous or invalid values',()=>{
+  assert.equal(extract.parseScore('Awaiting grade'),null);
+  assert.equal(extract.parseScore('Score: 4 / 0'),null);
+  assert.deepEqual(JSON.parse(JSON.stringify(extract.parseScore('4 / 5'))),{earned:4,possible:5,raw:'4 / 5'});
+  assert.equal(extract.termFrom('Course page'),null);
+  assert.equal(extract.route('https://example.com/student/assessments/x').type,'unknown');
+});
+
+test('missing student-visible fields return warnings instead of throwing',()=>{
+  const empty={title:'Crowdmark',url:'https://app.crowdmark.com/student/assessments/empty',tree:{tag:'main',children:[{tag:'h1',text:'Assessment'}]}};
+  const result=extract.extract(makeDocument(empty),empty.url);
+  assert.equal(result.assessment.score,null);
+  assert.deepEqual(result.warnings,['no-submission-pages-found','overall-score-unavailable','visible-feedback-unavailable','visible-rubric-unavailable']);
+});
