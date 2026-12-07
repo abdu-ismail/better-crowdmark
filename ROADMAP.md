@@ -1,0 +1,170 @@
+# BetterCrowdmark Development Roadmap
+
+This roadmap is based on a source audit of the repository's `main` branch on 2026-12-07. It is a plan, not a claim that every currently implemented path has been validated against live Crowdmark pages. Preserve working behavior and branding; make focused changes only where evidence justifies them.
+
+## Current project snapshot
+
+BetterCrowdmark is a Manifest V3 Chromium extension with no build step, package manager, backend, or third-party runtime dependency. The extension lives in `extension/`; automated Node tests live in `tests/`; the current manual browser checklist is `docs/TESTING.md`; GitHub Actions runs Node tests and JavaScript syntax checks.
+
+### Features already implemented
+
+- **Assessment feedback:** extracts visible `.cm-comment` text under `.score-view__page`, groups by detected question and page, and provides a dashboard, copy-all, page navigation, and alternate side cards.
+- **Comment rendering:** MathJax assistive text is used when available; script/style and MathJax preview nodes are removed from the extracted clone. Original Crowdmark bubbles can be restored.
+- **Correction tracking:** addressed state is stored in `chrome.storage.local` using URL-scoped hashed comment identifiers.
+- **Assignment bookmarks:** assessment URL/title pairs are stored locally and displayed in the popup.
+- **PDF exports:** creates image-only PDFs locally; optional annotations include extracted comments, numbered markers, and selected freeform/box SVG marks.
+- **Course bulk export:** discovers assessment links on a course page, reuses a visible worker tab, writes an uncompressed ZIP, and includes a report for failed items.
+- **Customization:** popup toggles the features and adjusts annotation width and font size.
+- **Branding and privacy posture:** existing BetterCrowdmark name, assets, and local-first processing are in place. Preserve them. The repository uses PolyForm Noncommercial 1.0.0; it is source-available under that license, not OSI-approved open source.
+
+### Crowdmark page and extraction model
+
+The extension currently relies on the rendered student UI rather than a documented Crowdmark API or a captured application data model:
+
+| Crowdmark area | Current approach | Audit status |
+| --- | --- | --- |
+| Course pages | Finds anchors whose URL matches `/student/assessments/{id}`; course route is constrained to `/student/courses/{id}`. | Implemented, selector/link coverage needs fixtures for real course variants. |
+| Assessments and submitted pages | Finds `.score-view__page` plus an image with alt text `Page of student work` or class `.cm-aspect-img`. | Implemented, strongly dependent on current markup. |
+| Questions and page numbering | Reads `.question-label` from a page container; increments a running page number until another label is found. | Implemented, grouping assumptions need validation for nested/repeated question layouts. |
+| Feedback comments | Reads `.cm-comment` and `.comment__preview-container`, preferring `.processed-text`. | Implemented for visible DOM feedback; hidden/lazy feedback may be absent. |
+| Math in comments | Converts available MathJax assistive text to plain text. | Partial; complex notation can lose formatting, as README notes. |
+| Grades and score summaries | No grade/score extraction or grade dashboard found in the current extension code. | Missing. Do not infer grades from comment marks. |
+| Annotated submissions | Reads the submission image and selected `svg.freeform-annotations` / `svg.box-annotations`; comment coordinates come from inline `left`/`top` styles. | Partial and format-dependent; only selected SVG mark types are handled. |
+
+The selectors are duplicated in a few related operations (page discovery, image lookup, print toolbar detection). They should be consolidated behind a small Crowdmark DOM adapter with fixture-backed selectors before adding more extraction behavior.
+
+## Audit findings and priorities
+
+### Address first
+
+1. **DOM coupling and limited regression coverage.** Core extraction, rendering, export, and course navigation are concentrated in `extension/content.js` (~20 KB) and depend on undocumented Crowdmark classes, image alt text, and toolbar markup. Existing tests cover URL rules, ZIP/PDF structure, tab retry behavior, and some background logic, but not realistic Crowdmark DOM fixtures or end-to-end rendering.
+2. **Persistent correction-key collisions and growth.** Correction keys use a 32-bit FNV-style hash of URL/question/page/comment/index. A collision can merge checklist state; the `corrections` object has no cleanup or size policy. Keep comment text out of storage, but use a stronger deterministic identifier and define bounded cleanup.
+3. **Concurrent local-storage updates.** Checklist and bookmark handlers read-modify-write whole objects. Concurrent checkbox changes or popup actions can overwrite one another. Test rapid multi-item updates and centralize safe updates.
+4. **Image/export memory pressure.** Raster images are converted to base64 messages; PDF/ZIP exports are built in memory with canvases. There are size limits, but the limits are checked after some allocations and individual canvas dimensions are not capped. Reject oversized work early and report recoverable per-page failures.
+5. **Bulk export lifecycle.** Bulk export depends on a foreground worker tab, tab-strip edit retries, polling, and a message round trip. Cleanup and cancellation should be tested for tab closure, page load timeout, service worker suspension, and navigation away from the expected route. The worker is reused for the batch and closed at finish; keep documentation aligned with that behavior.
+
+### Maintain and monitor
+
+- The Manifest V3 manifest uses only the `storage` permission and limits host access to `app.crowdmark.com` and `assets.crowdmark.com`; the service worker validates image host, sender origin/frame, MIME signatures, redirects, and a 25 MB image ceiling. Preserve exact-host validation and credentials-omitted asset fetches.
+- Bulk messages validate the Crowdmark origin, top frame, course route supplied by the content script, and assessment target. Continue to validate every URL at the privileged boundary.
+- UI text is generally inserted with `textContent`; keep that pattern for comments and course titles. The PDF menu is the current exception using a hard-coded static SVG via `innerHTML`; avoid interpolating page data into HTML.
+- ZIP output is uncompressed and PDF output rasterizes each page to JPEG. This is simple and dependency-free, but uses memory and may reduce text/search quality. Preserve the current fallback until alternatives are tested.
+- Popup values merge stored settings with defaults but do not validate corrupted/out-of-range values. Validate before using values in CSS or rendering.
+- Accessibility checks are incomplete: keyboard/focus behavior, reduced motion, contrast, and screen-reader labels should be covered in manual checks.
+- No backend or AI functionality exists. Do not add either in the phases below.
+
+## Development phases
+
+### Phase 1 — Stabilize the current extension
+
+**Checklist**
+
+- [ ] Add representative, sanitized Crowdmark DOM fixtures for course list, multi-question assessment, multi-page submission, hidden feedback, MathJax, and SVG annotations.
+- [ ] Add extraction tests for question grouping, page order, missing labels, duplicate links, lazy images, and empty states.
+- [ ] Add tests for checklist/bookmark concurrent changes, corrupted settings, bulk cancellation, worker-tab cleanup, and timeout/failure reporting.
+- [ ] Validate/normalize settings at load and write boundaries.
+- [ ] Define bounded correction/bookmark storage behavior without persisting raw comment text.
+- [ ] Add early image/canvas/export bounds and clear per-page failure messages.
+- [ ] Update `docs/TESTING.md` to reflect the reused single worker tab and cover cancellation, tab closure, and navigation failure.
+
+**Acceptance criteria**
+
+- Existing exported files and feature behavior remain compatible on the documented supported assessment formats.
+- Tests demonstrate extraction from fixtures and fail clearly when expected DOM elements are absent.
+- Concurrent checklist and bookmark changes do not silently discard each other.
+- Oversized or malformed image inputs are rejected before avoidable large allocations.
+- Bulk failures/cancellation leave no extension-created worker tab behind when the browser still permits cleanup.
+
+### Phase 2 — Incremental modularization
+
+Refactor only after Phase 1 tests describe existing behavior. Keep classic scripts and the no-build install flow unless a concrete need justifies a build system.
+
+**Checklist**
+
+- [ ] Extract a `crowdmark-dom.js` adapter for route checks, page/question/comment/image discovery, course links, and toolbar anchors.
+- [ ] Separate feedback panel/card behavior from extraction and persistence.
+- [ ] Separate assessment PDF rendering/export UI from feedback collection.
+- [ ] Separate course bulk selection/progress UI from background worker orchestration.
+- [ ] Keep pure helpers in `common.js` or similarly small modules and expose explicit, documented interfaces.
+- [ ] Preserve current manifest script order and ensure all content-script dependencies are packaged locally.
+
+**Acceptance criteria**
+
+- Each module has one clear responsibility and can be tested without loading the entire content script where practical.
+- No visible behavior or branding changes without a separately reviewed product reason.
+- All current tests and manual scenarios continue to pass.
+- Installation remains a direct **Load unpacked** of `extension/` with no generated assets unless the project explicitly adopts and documents a build step.
+
+### Phase 3 — Complete local-only student workflow
+
+Prioritize user-facing improvements that can run entirely in the browser and do not require server access.
+
+**Checklist**
+
+- [ ] Add an opt-in grade/score summary only after identifying stable, visible Crowdmark grade fields and their meaning; show unavailable/ambiguous values as unavailable.
+- [ ] Improve feedback search/filter and question navigation using the adapter and fixture-backed extraction.
+- [ ] Improve mathematical text accessibility while retaining an honest plain-text fallback for unsupported equations.
+- [ ] Improve accessibility, responsive layout, and clear empty/loading/error states.
+- [ ] Add local-only mistake categorization/weak-topic summaries only with explicit user controls and transparent limits; derive from feedback the student already sees.
+- [ ] Add export and data-retention controls if more local history is introduced.
+
+**Acceptance criteria**
+
+- All analysis runs locally, with no network request beyond Crowdmark resources already required for the active page.
+- Features clearly distinguish extracted facts from inferred categories and never claim a grade when the UI does not expose one.
+- Users can inspect, clear, or disable any newly stored derived data.
+- Existing PDF downloads, bookmarks, checklists, and side-card behavior remain available and independently configurable.
+
+### Phase 4 — Optional premium AI/backend design (planning only)
+
+This phase is intentionally **not implementation authorization**. Do not add backend, accounts, payment, telemetry, or AI calls as part of this roadmap's current work. Revisit only after local features and privacy requirements are settled.
+
+**Checklist**
+
+- [ ] Specify opt-in data selection, consent, retention, deletion, and data-minimization rules for any future AI analysis.
+- [ ] Define a versioned, minimal analysis input/output contract independent from Crowdmark DOM parsing and UI.
+- [ ] Keep the local analysis interface usable without credentials or a network connection.
+- [ ] Evaluate provider costs, abuse controls, authentication, and server-side secrets before selecting an implementation.
+- [ ] Update privacy disclosures and licensing/product messaging before any remote feature is released.
+
+**Acceptance criteria**
+
+- The extension remains useful with all network access to a future service disabled.
+- No API key or privileged secret is shipped in extension files.
+- Nothing is uploaded without a clear user action and informed consent.
+- The backend/AI work is reviewed and authorized as a separate project phase.
+
+### Phase 5 — Release readiness
+
+**Checklist**
+
+- [ ] Run automated tests, syntax checks, and the complete manual checklist against supported Chromium browsers.
+- [ ] Verify a clean install/update, storage migration, permissions, and package contents.
+- [ ] Review privacy disclosure, license notices, attribution, and Crowdmark non-affiliation branding.
+- [ ] Document known unsupported assessment formats and recovery steps.
+- [ ] Review bundle size, memory behavior, and bulk export limits on large assessments.
+
+**Acceptance criteria**
+
+- CI passes on the proposed release commit.
+- Manual scenarios pass for Chrome and at least one additional Chromium browser, or the release notes state the verified browser scope.
+- Release notes list user-visible changes, known limits, and any required storage migration.
+- The shipped package contains only required extension files and no secrets, debug data, or remote executable code.
+
+## Technical dependencies
+
+| Area | Current dependency | Roadmap policy |
+| --- | --- | --- |
+| Browser APIs | Chrome Extension Manifest V3: runtime messaging, tabs, local/session storage | Keep permissions minimal; validate privileged message inputs. |
+| Crowdmark UI | Rendered DOM on `app.crowdmark.com` and raster assets on `assets.crowdmark.com` | Treat markup as unstable; isolate selectors and fixture-test changes. |
+| PDF | Browser Canvas, Blob, TextEncoder, local `pdf.js` encoder | No remote PDF library; document rasterization and memory limits. |
+| ZIP | Local uncompressed ZIP/CRC implementation in `zip.js` | Keep dependency-free unless measurements justify an alternative. |
+| Tests/CI | Node.js built-in test runner (CI currently uses Node 22) | Extend fixtures and browser/manual validation; do not claim DOM compatibility from syntax tests alone. |
+| Backend/AI | None | Out of scope until separately approved after Phase 3. |
+
+## Definition of done for any phase
+
+- The feature's DOM assumptions, data stored, permissions, and failure behavior are documented.
+- Tests cover changed pure logic and representative fixtures; manual checks cover browser-only behavior.
+- Existing working features and BetterCrowdmark branding remain intact.
+- No unrelated rewrite, new runtime dependency, backend, or AI integration is included without a specific documented reason.
