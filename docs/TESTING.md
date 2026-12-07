@@ -11,6 +11,12 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Annotated export displays comments above work and marker positions align with the source.
 - [ ] Original grading marks remain visible in annotated export.
 - [ ] Navigation between assessments updates panel and toolbar without duplicate controls.
+- [ ] Course name, course code, and academic term are extracted from visible course headings/breadcrumbs when present.
+- [ ] Course assessment cards extract visible names, due/release/submission dates, grading status, and explicit earned/possible marks; missing values remain unavailable.
+- [ ] Assessment pages extract visible overall scores, question identifiers/scores, feedback text and visible grader roles, rubric criteria, and student-accessible page image metadata.
+- [ ] Late-rendered course/assessment content updates the extraction result after navigation or DOM changes without duplicate injected controls.
+- [ ] Hidden or absent grades, feedback, rubric rows, and image assets are reported as unavailable rather than guessed.
+- [ ] Normalized image metadata contains no URL query strings or fragments; no authentication data or hidden application state is read.
 - [ ] No unrelated network requests are made.
 
 ## v1.2 checks
@@ -21,5 +27,5 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] A course page with assessment links displays Bulk download PDFs.
 - [ ] Bulk export produces a ZIP with correctly named PDFs and an export report when an item fails.
 - [ ] Cancellation stops after the current item and saves any successful PDFs.
-- [ ] Temporary tabs are closed after each item; no unreturned work or unauthorized pages are exported.
+- [ ] The single visible worker tab is reused for the batch and closed when export finishes or is cancelled; no unauthorized pages are exported.
 - [ ] Disabled PDF, bulk, and bookmark features remove their respective controls.
