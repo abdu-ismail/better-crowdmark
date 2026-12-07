@@ -49,12 +49,15 @@ function matchesSelector(node,selector){
   for(let i=parts.length-2;i>=0;i--){current=current.parentElement;while(current&&!matchCompound(current,parts[i]))current=current.parentElement;if(!current)return false;}
   return true;
 }
+function toSpec(node){return {tag:node.tagName.toLowerCase(),attrs:{...node.attrs},text:node.ownText,children:node.children.map(toSpec)};}
 function makeNode(spec,parent=null){
   const node={
     tagName:(spec.tag||'div').toUpperCase(),attrs:spec.attrs||{},ownText:spec.text||'',parentElement:parent,children:[],
     getAttribute(name){return Object.hasOwn(this.attrs,name)?String(this.attrs[name]):null;},
     get textContent(){return [this.ownText,...this.children.map(child=>child.textContent)].filter(Boolean).join(' ');},
-    get innerText(){return this.textContent;},
+    get innerText(){return this.hidden||this.getAttribute('aria-hidden')==='true'?'':[this.ownText,...this.children.map(child=>child.innerText)].filter(Boolean).join(' ');},
+    cloneNode(deep){return makeNode({tag:this.tagName.toLowerCase(),attrs:{...this.attrs},text:this.ownText,children:deep?this.children.map(toSpec):[]});},
+    remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(child=>child!==this);},
     get className(){return this.getAttribute('class')||'';},
     get href(){return this.getAttribute('href')||'';},
     get src(){return this.getAttribute('src')||'';},
@@ -107,6 +110,7 @@ test('assessment fixture extracts score, question, feedback, rubric, and accessi
   assert.equal(assessment.questions[0].id,'question-fixture');
   assert.equal(assessment.questions[0].score.earned,2);
   assert.equal(assessment.feedback[0].text,'State the induction hypothesis.');
+  assert.equal(assessment.feedback[0].text.includes('hidden fixture-only text'),false);
   assert.equal(assessment.feedback[0].authorRole,'ta');
   assert.equal(assessment.rubric[0].criterion,'Proof structure');
   assert.equal(assessment.rubric[0].score.possible,3);
