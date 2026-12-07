@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="extension/manifest.json"><img alt="Extension version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-4338ca"></a>
+  <a href="extension/manifest.json"><img alt="Extension version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-4338ca"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-64748b"></a>
 </p>
 
@@ -31,6 +31,10 @@ BetterCrowdmark is an independent browser extension for students reviewing retur
 | Readable annotations | Displays comments in stacked cards beside the work on wide screens and beneath it on smaller screens. Switch back to the original bubbles whenever needed. |
 | Clean PDF export | Downloads the submitted page images in order, without feedback or website navigation. |
 | Annotated PDF export | Adds readable feedback above the relevant pages, numbered comment markers and supported SVG grading marks. |
+| Correction checklists | Mark comments as addressed and track your progress; completion is saved locally. |
+| Assignment bookmarks | Save returned assessments and reopen them from the extension popup. |
+| Bulk PDF downloads | Select assessments from a course page and export available returned work as a ZIP, with an export report for skipped items. |
+| Customization | Toggle individual features and adjust annotation width and text size in the extension popup. |
 | Local processing | Generates PDFs in the browser, with no external PDF libraries, analytics or separate processing server. |
 
 Mathematical comments are converted to readable text; complex equations may lose some formatting.
@@ -55,11 +59,19 @@ No build step or dependency installation is required.
 - **With feedback:** includes available comments and supported grading annotations. Keep Crowdmark's feedback display enabled.
 - **Without feedback:** includes only your submitted page images.
 
+**Track corrections.** Use the **Addressed** checkbox on each comment. Progress is saved in your browser.
+
+**Save assignments.** Use **Bookmark** in the assessment toolbar; revisit saved assignments from the extension popup.
+
+**Download multiple PDFs.** On a course page, choose **Bulk download PDFs**, select assessments and an export mode, then download the ZIP. Keep the course tab open during export. The extension opens temporary inactive assessment tabs and skips pages that cannot be exported. ZIPs contain the successful PDFs and, when needed, an export report. Large exports are limited to 20 MB per PDF and 200 MB per batch.
+
+**Customize.** Click the BetterCrowdmark browser toolbar icon to enable or disable features and adjust annotation width and font size.
+
 Downloads are reconstructed from the page images available in Crowdmark, not the original uploaded PDF file. Annotated exports may have taller pages. Compatibility with every assessment format has not been verified; if an image link expires, refresh the assessment.
 
 ## Privacy
 
-The extension runs on `app.crowdmark.com`. Its background worker retrieves assignment images from `assets.crowdmark.com` using image URLs already available on the page. It does not modify grades or submissions, store assessment data persistently, or send assignment data to unrelated services.
+The extension runs on `app.crowdmark.com`. Its background worker retrieves assignment images from `assets.crowdmark.com` using image URLs already available on the page. It does not modify grades or submissions, or send assignment data to unrelated services. Settings, bookmarks (assessment URLs and titles), and hashed correction identifiers are saved in the browser's local extension storage. PDFs are generated on demand and are not retained by the extension.
 
 ## Contributing
 

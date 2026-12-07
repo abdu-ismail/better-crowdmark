@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BetterCrowdmark</title><link rel="stylesheet" href="popup.css"></head><body>
+<header><img src="icons/icon48.png" alt=""><div><h1>BetterCrowdmark</h1><small>Settings · v1.2.0</small></div></header>
+<main>
+<section><h2>Feedback</h2>
+<label><input type="checkbox" data-setting="panel"> Feedback dashboard</label>
+<label><input type="checkbox" data-setting="sideCards"> Side annotation cards</label>
+<label><input type="checkbox" data-setting="checklists"> Correction checklists</label>
+<label>Annotation width <output id="width-value"></output><input type="range" data-setting="annotationWidth" min="25" max="45"></label>
+<label>Comment text size <output id="size-value"></output><input type="range" data-setting="fontSize" min="12" max="20"></label>
+</section>
+<section><h2>Downloads &amp; bookmarks</h2>
+<label><input type="checkbox" data-setting="pdf"> Assignment PDF downloads</label>
+<label><input type="checkbox" data-setting="bulk"> Bulk PDF downloads</label>
+<label><input type="checkbox" data-setting="bookmarks"> Assignment bookmarks</label>
+<div id="bookmarks"></div></section>
+<button id="reset">Reset settings</button><p id="status" role="status"></p>
+</main><script src="common.js"></script><script src="popup.js"></script></body></html>

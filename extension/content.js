@@ -4,7 +4,12 @@
   const $$=(s,n=document)=>Array.from(n.querySelectorAll(s));
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
-  let sideOn=true, busy=false, signature='', currentURL='', cached=[];
+  let settings={...CBFCommon.defaults}, sideOn=true, busy=false, signature='', currentURL='', cached=[], corrections={}, bookmarks={};
+  const assessment=()=>CBFCommon.assessmentURL(location.href);
+  const keyFor=(p,c,i)=>CBFCommon.commentKey(assessment()||location.href,p,c,i);
+  function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();}
+  chrome.storage.local.get(['settings','corrections','bookmarks']).then(state=>{settings={...CBFCommon.defaults,...state.settings};corrections=state.corrections||{};bookmarks=state.bookmarks||{};updateSettings();});
+  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.settings){settings={...CBFCommon.defaults,...changes.settings.newValue};updateSettings();}if(changes.corrections){corrections=changes.corrections.newValue||{};signature='';refresh();}if(changes.bookmarks){bookmarks=changes.bookmarks.newValue||{};updateBookmark();}});
   const pages=()=>$$('.score-view__page').filter(p=>$('img[alt="Page of student work"],img.cm-aspect-img',p));
   function collect(){
     let question='Feedback', number=0;
@@ -31,28 +36,34 @@
   const launcher=button('Feedback',()=>{panel.hidden=!panel.hidden;});
   launcher.id='cbf-launcher';launcher.hidden=true;
   const panel=el('aside');panel.id='cbf-panel';panel.hidden=true;panel.setAttribute('aria-label','Assessment feedback');
-  const heading=el('h2','Assessment feedback'), toolbar=el('div','','cbf-toolbar'), list=el('div');
-  const toggle=button('Show original bubbles',()=>{sideOn=!sideOn;applyMode();});
+  const heading=el('h2','Assessment feedback'), toolbar=el('div','','cbf-toolbar'), list=el('div'), progress=el('p','','cbf-progress');
+  const toggle=button('Show original bubbles',()=>{sideOn=!sideOn;settings.sideCards=sideOn;chrome.storage.local.set({settings});applyMode();});
   const copy=button('Copy all',async()=>{try{await navigator.clipboard.writeText(collect().flatMap(p=>p.comments.map(c=>p.question+' · Page '+p.number+'\n'+c.text)).join('\n\n'));copy.textContent='Copied!';}catch{copy.textContent='Copy failed';}setTimeout(()=>copy.textContent='Copy all',1500);});
-  toolbar.append(copy,toggle,button('Close',()=>panel.hidden=true));panel.append(heading,toolbar,list);
+  toolbar.append(copy,toggle,button('Close',()=>panel.hidden=true));panel.append(heading,toolbar,progress,list);
   document.body.append(launcher,panel);
   function applyMode(){document.body.classList.toggle('cbf-side-on',sideOn&&pages().length>0);toggle.textContent=sideOn?'Show original bubbles':'Show side cards';}
   function makeCard(p,c,i,side=false){
     const card=el('div','','cbf-card');
     card.append(el('small',p.question+' · Page '+p.number+' · Comment '+(i+1)),el('p',c.text));
+    if(settings.checklists){
+      const label=el('label','','cbf-check');const input=el('input');input.type='checkbox';const key=keyFor(p,c,i);input.checked=!!corrections[key];card.classList.toggle('cbf-done',input.checked);
+      label.append(input,document.createTextNode(' Addressed'));card.append(label);
+      input.addEventListener('change',async()=>{const latest=(await chrome.storage.local.get('corrections')).corrections||{};if(input.checked)latest[key]=true;else delete latest[key];await chrome.storage.local.set({corrections:latest});});
+    }
     if(!side)card.append(button('View page ↗',()=>{panel.hidden=true;p.page.scrollIntoView({block:'center',behavior:'smooth'});p.page.classList.add('cbf-flash');setTimeout(()=>p.page.classList.remove('cbf-flash'),1800);}));
     return card;
   }
   function refresh(){
-    installExport();
+    installExport();installBookmark();installBulk();
     if(location.href!==currentURL){currentURL=location.href;signature='';cached=[];panel.hidden=true;}
     const data=collect();
     if(data.some(p=>p.comments.length))cached=data;
     const count=data.reduce((a,p)=>a+p.comments.length,0);
-    launcher.hidden=!data.length;
+    launcher.hidden=!data.length||!settings.panel;if(!settings.panel)panel.hidden=true;
     const title='Feedback ('+count+')';if(launcher.textContent!==title)launcher.textContent=title;
     if(!data.length)panel.hidden=true;
     applyMode();
+    const done=data.reduce((n,p)=>n+p.comments.filter((c,i)=>corrections[keyFor(p,c,i)]).length,0);const summary=settings.checklists?done+' of '+count+' comments addressed':'';if(progress.textContent!==summary)progress.textContent=summary;
     const next=JSON.stringify(data.map(p=>[p.question,p.number,p.comments.map(c=>c.text)]));
     if(next===signature&&data.every(p=>!p.comments.length||$('.cbf-side',p.container)))return;
     signature=next; list.replaceChildren();
@@ -115,23 +126,59 @@
     });
     g.drawImage(canvas,0,extra);return out;
   }
+  async function createPDF(feedback,onProgress=()=>{}){
+    const data=collect();if(!data.length)throw Error('No submission pages found.');
+    if(feedback&&data.every(p=>!p.comments.length)&&cached.some(p=>p.comments.length))throw Error('Enable Crowdmark feedback before exporting annotations.');
+    const pdfPages=[];
+    for(let i=0;i<data.length;i++){
+      onProgress(i+1,data.length);const c=await renderPage(data[i],feedback);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));
+      if(!blob)throw Error('Page image encoding failed');pdfPages.push({width:c.width,height:c.height,jpeg:new Uint8Array(await blob.arrayBuffer())});
+    }return CBFPDF.buildPDF(pdfPages);
+  }
+  function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
   async function download(feedback,label){
     if(busy)return;busy=true;
-    try{
-      const data=collect();if(!data.length)throw Error('No submission pages found.');
-      if(feedback&&data.every(p=>!p.comments.length)&&cached.some(p=>p.comments.length))throw Error('Enable Crowdmark feedback before exporting annotations.');
-      const pdfPages=[];
-      for(let i=0;i<data.length;i++){
-        label.textContent='Exporting '+(i+1)+'/'+data.length;
-        const c=await renderPage(data[i],feedback);
-        const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));
-        if(!blob)throw Error('Page image encoding failed');pdfPages.push({width:c.width,height:c.height,jpeg:new Uint8Array(await blob.arrayBuffer())});
-      }
-      const url=URL.createObjectURL(CBFPDF.buildPDF(pdfPages)),a=el('a');
-      a.href=url;a.download=(location.pathname.split('/').filter(Boolean).pop()||'assignment')+(feedback?'-feedback':'-original')+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-    }catch(e){alert('Crowdmark PDF: '+e.message);}finally{busy=false;label.textContent='Download PDF';}
+    try{const pdf=await createPDF(feedback,(i,n)=>label.textContent='Exporting '+i+'/'+n);saveBlob(pdf,(location.pathname.split('/').filter(Boolean).pop()||'assignment')+(feedback?'-feedback':'-original')+'.pdf');}
+    catch(e){alert('Crowdmark PDF: '+e.message);}finally{busy=false;label.textContent='Download PDF';}
+  }
+  chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+    if(message?.type!=='CBF_BULK_RENDER'||sender.id!==chrome.runtime.id)return;
+    if(!assessment()||!$('.score-view__actions button:has(.feather-printer)')||!pages().length){respond({pending:true});return;}
+    (async()=>{try{const pdf=await createPDF(!!message.feedback);if(pdf.size>20e6)throw Error('PDF exceeds the bulk export size limit');const data=new Uint8Array(await pdf.arrayBuffer());let raw='';for(let i=0;i<data.length;i+=16384)raw+=String.fromCharCode(...data.subarray(i,i+16384));respond({data:btoa(raw)});}catch(e){respond({error:e.message});}})();return true;
+  });
+  function updateBookmark(){const b=$('#cbf-bookmark');if(b){const saved=!!bookmarks[assessment()];const label=saved?'★ Bookmarked':'☆ Bookmark';if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-pressed',String(saved));}}
+  function installBookmark(){
+    const old=$('#cbf-bookmark');if(!settings.bookmarks||!assessment()){old?.remove();return;}
+    if(old){updateBookmark();return;}
+    const toolbar=$('.score-view__actions');if(!toolbar)return;
+    const b=button('',async()=>{const url=assessment();if(!url)return;const latest=(await chrome.storage.local.get('bookmarks')).bookmarks||{};if(latest[url])delete latest[url];else latest[url]=decodeURIComponent(new URL(url).pathname.split('/').pop()).replace(/-/g,' ');await chrome.storage.local.set({bookmarks:latest});});b.id='cbf-bookmark';b.className='link--button feather-icon';toolbar.append(b);updateBookmark();
+  }
+  function courseLinks(){const seen=new Map();for(const a of $$('a[href]')){const url=CBFCommon.assessmentURL(a.href);if(!url)continue;const name=a.textContent.trim().replace(/\s+/g,' ')||new URL(url).pathname.split('/').pop();if(!seen.has(url))seen.set(url,{url,name});}return [...seen.values()];}
+  function installBulk(){
+    const old=$('#cbf-bulk');const course=/^\/student\/courses\/[^/]+\/?$/.test(location.pathname);
+    if(!settings.bulk||!course||!courseLinks().length){old?.remove();return;}if(old)return;
+    const b=button('Bulk download PDFs',openBulk);b.id='cbf-bulk';b.className='link--button feather-icon';document.body.append(b);
+  }
+  function openBulk(){
+    if($('#cbf-bulk-dialog'))return;
+    const dialog=el('dialog');dialog.id='cbf-bulk-dialog';dialog.append(el('h2','Download course assignments'),el('p','Select assessments. Only returned pages that Crowdmark can display will be exported; unavailable items are reported.'));
+    const mode=el('select');for(const [v,t] of [['clean','Without feedback'],['feedback','With feedback']]){const o=el('option',t);o.value=v;mode.append(o);}dialog.append(mode);
+    const list=el('div','','cbf-bulk-list'), rows=courseLinks().map(item=>{const label=el('label'),input=el('input');input.type='checkbox';input.checked=true;label.append(input,document.createTextNode(' '+item.name));list.append(label);return{...item,input};});
+    dialog.append(list);const status=el('p');status.setAttribute('role','status');let cancelled=false,running=false;
+    const close=button('Cancel',()=>{cancelled=true;if(!running)dialog.close();});const start=button('Download ZIP',async()=>{
+      const selected=CBFCommon.uniqueNames(rows.filter(r=>r.input.checked));if(!selected.length){status.textContent='Select at least one assessment.';return;}
+      running=true;start.disabled=true;mode.disabled=true;rows.forEach(r=>r.input.disabled=true);const files=[],failures=[];let bytes=0;
+      for(let i=0;i<selected.length&&!cancelled;i++){const item=selected[i];status.textContent='Exporting '+(i+1)+' of '+selected.length+': '+item.name;try{const result=await chrome.runtime.sendMessage({type:'CBF_BULK_ONE',url:item.url,feedback:mode.value==='feedback'});if(!result?.data)throw Error(result?.error||'No returned pages');const data=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));if(bytes+data.length>200e6)throw Error('ZIP memory limit reached');bytes+=data.length;files.push({name:item.name+'.pdf',data});}catch(e){failures.push(item.name+': '+e.message);}}
+      if(cancelled)failures.push('Cancelled: remaining assessments not processed.');
+      if(failures.length)files.push({name:'export-report.txt',data:new TextEncoder().encode(failures.join('\n'))});
+      if(files.some(f=>f.name.endsWith('.pdf')))saveBlob(CBFZip.zip(files),CBFCommon.safeName(location.pathname.split('/').pop())+'-assignments.zip');
+      status.textContent=files.filter(f=>f.name.endsWith('.pdf')).length+' PDFs exported. '+failures.length+' skipped or interrupted.';running=false;close.textContent='Close';if(!files.some(f=>f.name.endsWith('.pdf'))&&failures.length)status.textContent+=' '+failures.join(' | ');
+    });
+    dialog.append(status,start,close);dialog.addEventListener('cancel',e=>{if(running){e.preventDefault();cancelled=true;}});dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   }
   function installExport(){
+    if(!settings.pdf){$('#cbf-pdf')?.remove();return;}
     const print=$('.score-view__actions button:has(.feather-printer)');
     if(!print||$('#cbf-pdf'))return;
     const wrap=el('div');wrap.id='cbf-pdf';
@@ -145,6 +192,6 @@
   }
   document.addEventListener('click',e=>{const w=$('#cbf-pdf');if(w&&!w.contains(e.target)){$('#cbf-menu').hidden=true;$('button',w).setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.hidden=true;const m=$('#cbf-menu');if(m)m.hidden=true;}});
-  let timer;new MutationObserver(mutations=>{if(mutations.every(m=>m.target.closest?.('#cbf-panel,#cbf-pdf,#cbf-launcher,.cbf-side')))return;clearTimeout(timer);timer=setTimeout(refresh,150);}).observe(document.body,{subtree:true,childList:true,characterData:true});
+  let timer;new MutationObserver(mutations=>{if(mutations.every(m=>m.target.closest?.('#cbf-panel,#cbf-pdf,#cbf-launcher,.cbf-side,#cbf-bulk-dialog')))return;clearTimeout(timer);timer=setTimeout(refresh,150);}).observe(document.body,{subtree:true,childList:true,characterData:true});
   refresh();
 })();

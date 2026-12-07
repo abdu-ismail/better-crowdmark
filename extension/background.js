@@ -16,3 +16,30 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   })();
   return true;
 });
+
+// One returned assessment per request, opened in a temporary inactive tab.
+// No private APIs: the content script exports only pages rendered by Crowdmark.
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+chrome.runtime.onMessage.addListener((message,sender,respond)=>{
+  if(message?.type!=='CBF_BULK_ONE')return;
+  (async()=>{
+    let tab;
+    try{
+      const origin=new URL(sender.url);
+      const url=new URL(message.url);
+      if(origin.origin!=='https://app.crowdmark.com'||!/^\/student\/courses\/[^/]+\/?$/.test(origin.pathname)||url.origin!==origin.origin||!/^\/student\/assessments\/[^/]+\/?$/.test(url.pathname))throw Error('Invalid course or assessment link');
+      tab=await chrome.tabs.create({url:url.href,active:false});
+      let result;
+      for(let attempt=0;attempt<40;attempt++){
+        await delay(750);
+        const t=await chrome.tabs.get(tab.id);
+        if(t.status!=='complete')continue;
+        try{result=await chrome.tabs.sendMessage(tab.id,{type:'CBF_BULK_RENDER',feedback:!!message.feedback});}catch{continue;}
+        if(result?.pending)continue;
+        if(result)break;
+      }
+      respond(result&&!result.pending?result:{error:'Assessment did not load in time'});
+    }catch(e){respond({error:e.message});}finally{if(tab?.id)try{await chrome.tabs.remove(tab.id);}catch{}}
+  })();
+  return true;
+});
