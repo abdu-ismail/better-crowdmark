@@ -4,6 +4,16 @@
 (function (root) {
   'use strict';
 
+  /**
+   * @typedef {{earned:number, possible:number, raw:string}} CBFScore
+   * @typedef {{season:string, year:number, label:string}} CBFTerm
+   * @typedef {{id:string|null, url:string, name:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, source:string}} CBFAssessmentSummary
+   * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, text:string, author:string|null, authorRole:'ta'|'instructor'|'unknown', source:string}} CBFComment
+   * @typedef {{id:string|null, criterion:string, score:CBFScore|null, feedback:string|null}} CBFRubricCriterion
+   * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, image:{url:string|null, alt:string|null, width:number|null, height:number|null}|null, annotations:{count:number,types:string[]}}} CBFSubmissionPage
+   * @typedef {{schemaVersion:1, pageType:'course'|'assessment'|'unknown', url:string|null, extractedAt:string, course:object|null, term:CBFTerm|null, assessments:CBFAssessmentSummary[], assessment:object|null, availability:object, warnings:string[]}} CBFExtraction
+   */
+
   const COURSE_PATH = /^\/student\/courses\/([^/]+)\/?$/;
   const ASSESSMENT_PATH = /^\/student\/assessments\/([^/]+)\/?$/;
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
@@ -79,7 +89,7 @@
     return null;
   }
   function dateValue(node) {
-    const value = node?.getAttribute?.('datetime') || node?.getAttribute?.('data-date') || node?.getAttribute?.('datetime');
+    const value = node?.getAttribute?.('datetime') || node?.getAttribute?.('data-date');
     if (!value) return null;
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
@@ -200,7 +210,7 @@
         const parsed = new URL(url, 'https://app.crowdmark.com');
         if ((parsed.origin !== 'https://app.crowdmark.com' && parsed.origin !== 'https://assets.crowdmark.com')
           || parsed.username || parsed.password) url = null;
-        else url = parsed.href;
+        else { parsed.search = ''; parsed.hash = ''; url = parsed.href; }
       } catch { url = null; }
     }
     return { url, alt: clean(image.alt || image.getAttribute?.('alt')) || null,
@@ -315,14 +325,14 @@
   function observe(onUpdate, options = {}) {
     const doc = options.document || root.document;
     if (!doc?.body || typeof root.MutationObserver !== 'function' || typeof onUpdate !== 'function') return () => {};
-    let timer = 0, lastURL = '';
+    let timer = 0, lastURL = '', lastSignature = '';
     const run = () => {
       timer = 0;
       const current = root.location?.href || '';
       const result = extract(doc, current);
-      const signature = JSON.stringify(result, (key, value) => key.startsWith('_') ? undefined : value);
-      if (current !== lastURL || signature !== observe.lastSignature) {
-        lastURL = current; observe.lastSignature = signature;
+      const signature = JSON.stringify({ ...result, extractedAt: null }, (key, value) => key.startsWith('_') ? undefined : value);
+      if (current !== lastURL || signature !== lastSignature) {
+        lastURL = current; lastSignature = signature;
         try { onUpdate(result); } catch { /* consumer errors must not break Crowdmark */ }
       }
     };
