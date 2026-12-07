@@ -113,10 +113,10 @@
   }
   function gradingStatus(value) {
     const s = clean(value).toLowerCase();
+    if (/not submitted|not yet submitted|missing submission/.test(s)) return 'not-submitted';
     if (/not yet (?:graded|marked)|awaiting (?:grading|feedback)|pending (?:grade|review)|ungraded/.test(s)) return 'pending';
     if (/graded|marked|returned|feedback available|score released/.test(s)) return 'graded';
     if (/submitted|submission received/.test(s)) return 'submitted';
-    if (/not submitted|missing submission/.test(s)) return 'not-submitted';
     if (/upcoming|not open|opens on/.test(s)) return 'upcoming';
     return 'unknown';
   }
@@ -221,7 +221,9 @@
   function pageImage(page) {
     const image = first(page, ['img[alt="Page of student work"]', 'img.cm-aspect-img', 'img']);
     if (!image) return null;
-    let url = image.currentSrc || image.src || image.getAttribute?.('src') || null;
+    let url = image.currentSrc || image.src || image.getAttribute?.('src')
+      || image.getAttribute?.('data-src') || image.getAttribute?.('data-lazy-src')
+      || image.getAttribute?.('data-original-src') || null;
     if (url) {
       try {
         const parsed = new URL(url, 'https://app.crowdmark.com');
