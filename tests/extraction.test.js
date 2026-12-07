@@ -32,8 +32,19 @@ function matchCompound(node,compound){
   for(const [,name] of compound.matchAll(/#([\w-]+)/g))if(node.getAttribute('id')!==name)return false;
   return true;
 }
+function splitParts(selector){
+  const parts=[];let part='',depth=0,quote='';
+  for(const char of selector.trim()){
+    if(quote){part+=char;if(char===quote)quote='';continue;}
+    if(char==='"'||char==="'"){quote=char;part+=char;continue;}
+    if(char==='[')depth++;if(char===']')depth--;
+    if(/\s/.test(char)&&depth===0){if(part.trim())parts.push(part.trim());part='';}
+    else part+=char;
+  }
+  if(part.trim())parts.push(part.trim());return parts;
+}
 function matchesSelector(node,selector){
-  const parts=selector.trim().split(/\s+/);let current=node;
+  const parts=splitParts(selector);let current=node;
   if(!matchCompound(current,parts[parts.length-1]))return false;
   for(let i=parts.length-2;i>=0;i--){current=current.parentElement;while(current&&!matchCompound(current,parts[i]))current=current.parentElement;if(!current)return false;}
   return true;
@@ -114,5 +125,5 @@ test('missing student-visible fields return warnings instead of throwing',()=>{
   const empty={title:'Crowdmark',url:'https://app.crowdmark.com/student/assessments/empty',tree:{tag:'main',children:[{tag:'h1',text:'Assessment'}]}};
   const result=extract.extract(makeDocument(empty),empty.url);
   assert.equal(result.assessment.score,null);
-  assert.deepEqual(result.warnings,['no-submission-pages-found','overall-score-unavailable','visible-feedback-unavailable','visible-rubric-unavailable']);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.warnings)),['no-submission-pages-found','overall-score-unavailable','visible-feedback-unavailable','visible-rubric-unavailable']);
 });
