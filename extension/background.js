@@ -1,3 +1,4 @@
+importScripts('common.js');
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type !== 'CBF_IMAGE') return;
   (async () => {
@@ -25,10 +26,9 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   (async()=>{
     let tab;
     try{
-      const origin=new URL(sender.url);
-      const url=new URL(message.url);
-      if(origin.origin!=='https://app.crowdmark.com'||!/^\/student\/courses\/[^/]+\/?$/.test(origin.pathname)||url.origin!==origin.origin||!/^\/student\/assessments\/[^/]+\/?$/.test(url.pathname))throw Error('Invalid course or assessment link');
-      tab=await chrome.tabs.create({url:url.href,active:false});
+      const url=CBFCommon.bulkTarget(sender,message.courseURL,message.url);
+      if(!url)throw Error('Invalid course or assessment link');
+      tab=await chrome.tabs.create({url,active:false});
       let result;
       for(let attempt=0;attempt<40;attempt++){
         await delay(750);

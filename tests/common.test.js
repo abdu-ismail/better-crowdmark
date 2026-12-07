@@ -11,3 +11,14 @@ test('ZIP headers, CRC and local data',async()=>{
  const b=Buffer.from(await CBFZip.zip([{name:'A.pdf',data}]).arrayBuffer());
  assert.equal(b.readUInt32LE(0),0x04034b50);assert.equal(b.readUInt32LE(14),0xcbf43926);assert.equal(b.subarray(35,44).toString(),'123456789');assert.equal(b.readUInt32LE(b.length-22),0x06054b50);assert.equal(b.readUInt16LE(b.length-12),1);
 });
+
+test('bulk export accepts SPA navigation while restricting origin and routes',()=>{
+ const sender={origin:'https://app.crowdmark.com',url:'https://app.crowdmark.com/student/courses',frameId:0,tab:{id:1}};
+ const course='https://app.crowdmark.com/student/courses/macm101';
+ const target='https://app.crowdmark.com/student/assessments/quiz-7';
+ assert.equal(CBFCommon.bulkTarget(sender,course,target),target);
+ assert.equal(CBFCommon.bulkTarget({...sender,origin:'https://evil.example'},course,target),null);
+ assert.equal(CBFCommon.bulkTarget({...sender,frameId:2},course,target),null);
+ assert.equal(CBFCommon.bulkTarget(sender,'https://app.crowdmark.com/student/courses',target),null);
+ assert.equal(CBFCommon.bulkTarget(sender,course,'https://evil.example/student/assessments/test'),null);
+});
