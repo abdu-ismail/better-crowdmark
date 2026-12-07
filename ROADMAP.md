@@ -1,6 +1,6 @@
 # BetterCrowdmark Development Roadmap
 
-This roadmap is based on a source audit of the repository's `main` branch on 2026-12-07. It is a plan, not a claim that every currently implemented path has been validated against live Crowdmark pages. Preserve working behavior and branding; make focused changes only where evidence justifies them.
+This roadmap began with a source audit of the repository's `main` branch on 2026-12-07 and is updated for the centralized extraction implementation. Automated fixture coverage does not establish compatibility with every live Crowdmark page variant. Preserve working behavior and branding; make focused changes only where evidence justifies them.
 
 ## Current project snapshot
 
@@ -8,7 +8,7 @@ BetterCrowdmark is a Manifest V3 Chromium extension with no build step, package 
 
 ### Features already implemented
 
-- **Assessment feedback:** extracts visible `.cm-comment` text under `.score-view__page`, groups by detected question and page, and provides a dashboard, copy-all, page navigation, and alternate side cards.
+- **Assessment feedback:** the centralized `extension/extraction.js` adapter extracts visible comments, links them to question/page identifiers, normalizes grader-role labels when shown, and feeds the existing dashboard, copy-all, page navigation, and side cards.
 - **Comment rendering:** MathJax assistive text is used when available; script/style and MathJax preview nodes are removed from the extracted clone. Original Crowdmark bubbles can be restored.
 - **Correction tracking:** addressed state is stored in `chrome.storage.local` using URL-scoped hashed comment identifiers.
 - **Assignment bookmarks:** assessment URL/title pairs are stored locally and displayed in the popup.
@@ -17,21 +17,23 @@ BetterCrowdmark is a Manifest V3 Chromium extension with no build step, package 
 - **Customization:** popup toggles the features and adjusts annotation width and font size.
 - **Branding and privacy posture:** existing BetterCrowdmark name, assets, and local-first processing are in place. Preserve them. The repository uses PolyForm Noncommercial 1.0.0; it is source-available under that license, not OSI-approved open source.
 
+- **Structured student-visible extraction:** courses/terms, assessment links and dates/status, explicit overall and question marks, feedback, rubric criteria, submission page IDs/images, and supported annotation metadata are normalized in memory. No extraction data is persisted or uploaded.
+
 ### Crowdmark page and extraction model
 
 The extension currently relies on the rendered student UI rather than a documented Crowdmark API or a captured application data model:
 
 | Crowdmark area | Current approach | Audit status |
 | --- | --- | --- |
-| Course pages | Finds anchors whose URL matches `/student/assessments/{id}`; course route is constrained to `/student/courses/{id}`. | Implemented, selector/link coverage needs fixtures for real course variants. |
-| Assessments and submitted pages | Finds `.score-view__page` plus an image with alt text `Page of student work` or class `.cm-aspect-img`. | Implemented, strongly dependent on current markup. |
-| Questions and page numbering | Reads `.question-label` from a page container; increments a running page number until another label is found. | Implemented, grouping assumptions need validation for nested/repeated question layouts. |
-| Feedback comments | Reads `.cm-comment` and `.comment__preview-container`, preferring `.processed-text`. | Implemented for visible DOM feedback; hidden/lazy feedback may be absent. |
+| Course pages | `CBFExtract` validates course routes, follows visible course breadcrumbs, and reads assessment links and visible card context. | Implemented with anonymized course fixture; live course variants still need manual verification. |
+| Assessments and submitted pages | `CBFExtract` identifies assessment route IDs and visible submission pages using known Crowdmark markers plus semantic/data-attribute fallbacks; image URLs are restricted to Crowdmark hosts and normalized without query/fragment values. | Implemented; selector assumptions remain format-dependent and need live-page validation. |
+| Questions and page numbering | Extracts visible question labels/IDs, page IDs/order, and explicit question-level marks where shown. | Implemented with fixture coverage; nested/repeated live layouts remain to validate. |
+| Feedback comments | Prefers semantic comment/text/author attributes and retains current Crowdmark class fallbacks; MathJax assistive text is normalized to readable plain text. | Implemented for rendered feedback; hidden/lazy comments remain unavailable by design. |
 | Math in comments | Converts available MathJax assistive text to plain text. | Partial; complex notation can lose formatting, as README notes. |
-| Grades and score summaries | No grade/score extraction or grade dashboard found in the current extension code. | Missing. Do not infer grades from comment marks. |
-| Annotated submissions | Reads the submission image and selected `svg.freeform-annotations` / `svg.box-annotations`; comment coordinates come from inline `left`/`top` styles. | Partial and format-dependent; only selected SVG mark types are handled. |
+| Grades and score summaries | Extracts explicit overall/total marks and per-question marks only from visible score-labelled fields. | Partial; does not add a new grade dashboard and does not infer totals from rubric/comment marks. |
+| Annotated submissions | Captures metadata for student-visible page images, page IDs, and visible supported SVG annotation types; existing export still uses the displayed image element. | Partial and format-dependent; only selected SVG mark types are handled. |
 
-The selectors are duplicated in a few related operations (page discovery, image lookup, print toolbar detection). They should be consolidated behind a small Crowdmark DOM adapter with fixture-backed selectors before adding more extraction behavior.
+Student-data selectors and normalization are centralized in `extension/extraction.js`. Print-toolbar discovery and PDF rendering selectors remain in the feature UI because they are control/rendering concerns; continue migrating only when a focused change needs it.
 
 ## Audit findings and priorities
 
@@ -59,8 +61,9 @@ The selectors are duplicated in a few related operations (page discovery, image 
 
 **Checklist**
 
-- [ ] Add representative, sanitized Crowdmark DOM fixtures for course list, multi-question assessment, multi-page submission, hidden feedback, MathJax, and SVG annotations.
-- [ ] Add extraction tests for question grouping, page order, missing labels, duplicate links, lazy images, and empty states.
+- [x] Add anonymized course and assessment fixtures covering visible course/term, dates, status, scores, a question ID, feedback author role, a rubric row, an image URL, and an SVG annotation.
+- [x] Add extraction tests for course/assessment normalization, score parsing, course breadcrumbs, unavailable fields, and dynamic DOM updates.
+- [ ] Expand fixtures to multi-question/multi-page layouts, hidden feedback, alternate MathJax output, and assessment-page variants.
 - [ ] Add tests for checklist/bookmark concurrent changes, corrupted settings, bulk cancellation, worker-tab cleanup, and timeout/failure reporting.
 - [ ] Validate/normalize settings at load and write boundaries.
 - [ ] Define bounded correction/bookmark storage behavior without persisting raw comment text.
@@ -77,11 +80,12 @@ The selectors are duplicated in a few related operations (page discovery, image 
 
 ### Phase 2 — Incremental modularization
 
-Refactor only after Phase 1 tests describe existing behavior. Keep classic scripts and the no-build install flow unless a concrete need justifies a build system.
+The student-data extraction adapter is now `extension/extraction.js`; future refactors should preserve its versioned normalized output and fixture coverage. Keep classic scripts and the no-build install flow unless a concrete need justifies a build system.
 
 **Checklist**
 
-- [ ] Extract a `crowdmark-dom.js` adapter for route checks, page/question/comment/image discovery, course links, and toolbar anchors.
+- [x] Centralize route, course/assessment/page/question/comment/score/rubric/image extraction behind the `CBFExtract` API.
+- [ ] Extract remaining feedback UI, PDF rendering, and bulk UI responsibilities into focused modules.
 - [ ] Separate feedback panel/card behavior from extraction and persistence.
 - [ ] Separate assessment PDF rendering/export UI from feedback collection.
 - [ ] Separate course bulk selection/progress UI from background worker orchestration.
