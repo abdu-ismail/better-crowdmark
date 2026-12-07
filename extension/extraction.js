@@ -8,7 +8,10 @@
    * @typedef {{earned:number, possible:number, raw:string}} CBFScore
    * @typedef {{season:string, year:number, label:string}} CBFTerm
    * @typedef {{id:string|null, url:string, name:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, source:string}} CBFAssessmentSummary
-   * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, text:string, author:string|null, authorRole:'ta'|'instructor'|'unknown', source:string}} CBFComment
+   * @typedef {{id:string|null, name:string|null, code:string|null, term:CBFTerm|null, url:string|null}} CBFCourse
+   * @typedef {{id:string|null, name:string, score:CBFScore|null, pageNumbers:number[]}} CBFQuestion
+   * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, text:string, author:string|null, authorRole:'ta'|'instructor'|'unknown', x:number, y:number, source:string}} CBFComment
+   * @typedef {{id:string, name:string, url:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, questions:CBFQuestion[], questionScores:object[], feedback:CBFComment[], rubric:CBFRubricCriterion[], submissionPages:CBFSubmissionPage[]}} CBFAssessment
    * @typedef {{id:string|null, criterion:string, score:CBFScore|null, feedback:string|null}} CBFRubricCriterion
    * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, image:{url:string|null, alt:string|null, width:number|null, height:number|null}|null, annotations:{count:number,types:string[]}}} CBFSubmissionPage
    * @typedef {{schemaVersion:1, pageType:'course'|'assessment'|'unknown', url:string|null, extractedAt:string, course:object|null, term:CBFTerm|null, assessments:CBFAssessmentSummary[], assessment:object|null, availability:object, warnings:string[]}} CBFExtraction
@@ -148,8 +151,12 @@
     return Array.from(found.values());
   }
   function courseData(doc, parsed) {
-    const heading = first(doc, ['main h1', '[role="main"] h1', 'h1', 'main [role="heading"]', '[role="main"] [role="heading"]']);
-    const title = text(heading) || clean(doc?.title).replace(/\s*[|·—-]\s*Crowdmark.*$/i, '') || null;
+    const courseLink = parsed.type === 'course' ? null : safeQuery(doc, 'a[href]')
+      .find(anchor => visible(anchor) && route(anchor.href || anchor.getAttribute?.('href')).type === 'course');
+    const heading = parsed.type === 'course'
+      ? first(doc, ['main h1', '[role="main"] h1', 'h1', 'main [role="heading"]', '[role="main"] [role="heading"]'])
+      : courseLink;
+    const title = text(heading) || (parsed.type === 'course' ? clean(doc?.title).replace(/\s*[|·—-]\s*Crowdmark.*$/i, '') : null) || null;
     const visibleText = text(doc);
     const term = termFrom(title + ' ' + visibleText.slice(0, 10000));
     return {
@@ -294,7 +301,9 @@
         course: null, term: null, assessments: [], assessment: null, availability: {}, warnings: ['unsupported-page'] };
     }
     const links = assessmentLinks(doc);
-    const course = parsed.type === 'course' ? courseData(doc, parsed) : null;
+    const courseRoute = parsed.type === 'course' ? parsed : safeQuery(doc, 'a[href]')
+      .map(anchor => route(anchor.href || anchor.getAttribute?.('href'))).find(item => item.type === 'course') || null;
+    const course = courseRoute ? courseData(doc, courseRoute) : null;
     const pages = parsed.type === 'assessment' ? collectPages(doc, parsed.url) : [];
     const name = parsed.type === 'assessment'
       ? (text(first(doc, ['main h1', '[role="main"] h1', 'h1', '[role="heading"]'])) || clean(doc.title) || parsed.id)
@@ -358,10 +367,17 @@
       clearTimeout(timer); timer = setTimeout(run, options.debounceMs || 180);
     };
     const observer = new root.MutationObserver(schedule);
+    const onNavigation = () => schedule();
+    root.addEventListener?.('popstate', onNavigation);
+    root.addEventListener?.('hashchange', onNavigation);
     observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ['href', 'src', 'srcset', 'datetime', 'data-date', 'aria-label', 'class'] });
     run();
-    return () => { observer.disconnect(); clearTimeout(timer); };
+    return () => {
+      observer.disconnect(); clearTimeout(timer);
+      root.removeEventListener?.('popstate', onNavigation);
+      root.removeEventListener?.('hashchange', onNavigation);
+    };
   }
 
   root.CBFExtract = { extract, collectPages, route, termFrom, parseScore, gradingStatus, observe };
