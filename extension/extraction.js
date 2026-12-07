@@ -68,7 +68,7 @@
       || raw.match(/^\s*(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)\s*(?:points?|pts?|marks?)?\s*$/i);
     if (!match) return null;
     const earned = Number(match[1]), possible = Number(match[2]);
-    if (!Number.isFinite(earned) || !Number.isFinite(possible) || possible < 0) return null;
+    if (!Number.isFinite(earned) || !Number.isFinite(possible) || possible <= 0) return null;
     return { earned, possible, raw };
   }
   function scoreIn(node) {
@@ -261,10 +261,15 @@
     return rows.filter((row, i) => rows.findIndex(other => other.id && row.id ? row.id === other.id : other.criterion === row.criterion) === i);
   }
   function totalScore(doc) {
-    const value = scoreIn(doc);
-    if (value) return value;
-    for (const node of safeQuery(doc, 'dt, th, [aria-label*="score" i], [aria-label*="grade" i]')) {
-      if (!visible(node) || !/score|grade|mark|point/i.test(text(node))) continue;
+    const explicit = first(doc, [
+      '[data-testid*="overall" i]', '[data-testid*="total-score" i]',
+      '[class*="overall-score" i]', '[class*="total-score" i]',
+      '[aria-label*="overall score" i]', '[aria-label*="total score" i]'
+    ]);
+    const explicitScore = explicit ? scoreIn(explicit) || parseScore(text(explicit)) : null;
+    if (explicitScore) return explicitScore;
+    for (const node of safeQuery(doc, 'dt, th, [aria-label*="overall score" i], [aria-label*="total score" i]')) {
+      if (!visible(node)) continue;
       const next = node.nextElementSibling;
       const score = parseScore(text(next)) || parseScore(text(node.parentElement));
       if (score) return score;
