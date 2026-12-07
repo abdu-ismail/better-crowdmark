@@ -150,13 +150,13 @@
     }
     return Array.from(found.values());
   }
-  function courseData(doc, parsed) {
-    const courseLink = parsed.type === 'course' ? null : safeQuery(doc, 'a[href]')
+  function courseData(doc, parsed, isCoursePage = false) {
+    const courseLink = isCoursePage ? null : safeQuery(doc, 'a[href]')
       .find(anchor => visible(anchor) && route(anchor.href || anchor.getAttribute?.('href')).type === 'course');
-    const heading = parsed.type === 'course'
+    const heading = isCoursePage
       ? first(doc, ['main h1', '[role="main"] h1', 'h1', 'main [role="heading"]', '[role="main"] [role="heading"]'])
       : courseLink;
-    const title = text(heading) || (parsed.type === 'course' ? clean(doc?.title).replace(/\s*[|·—-]\s*Crowdmark.*$/i, '') : null) || null;
+    const title = text(heading) || (isCoursePage ? clean(doc?.title).replace(/\s*[|·—-]\s*Crowdmark.*$/i, '') : null) || null;
     const visibleText = text(doc);
     const term = termFrom(title + ' ' + visibleText.slice(0, 10000));
     return {
@@ -303,7 +303,7 @@
     const links = assessmentLinks(doc);
     const courseRoute = parsed.type === 'course' ? parsed : safeQuery(doc, 'a[href]')
       .map(anchor => route(anchor.href || anchor.getAttribute?.('href'))).find(item => item.type === 'course') || null;
-    const course = courseRoute ? courseData(doc, courseRoute) : null;
+    const course = courseRoute ? courseData(doc, courseRoute, parsed.type === 'course') : null;
     const pages = parsed.type === 'assessment' ? collectPages(doc, parsed.url) : [];
     const name = parsed.type === 'assessment'
       ? (text(first(doc, ['main h1', '[role="main"] h1', 'h1', '[role="heading"]'])) || clean(doc.title) || parsed.id)
