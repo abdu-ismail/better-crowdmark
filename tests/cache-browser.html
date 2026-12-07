@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BetterCrowdmark IndexedDB checks</title>
+<p id="result">Running</p>
+<script src="../extension/cache-model.js"></script>
+<script src="../extension/cache-db.js"></script>
+<script>
+(async () => {
+  const now = Date.now();
+  const first = 'a'.repeat(64), second = 'b'.repeat(64), hash = 'c'.repeat(64);
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  const make = (student, earned, capturedAt) => ({
+    student, kind: 'assessment', id: 'sample', metadata: { name: 'Practice' }, capturedAt,
+    questions: [{ key: 'q1', name: 'Question 1', earned, possible: 10 }],
+    feedbackKeys: [student + ':' + hash]
+  });
+  const originalPut = IDBObjectStore.prototype.put;
+  let quotaRetries = 0;
+  IDBObjectStore.prototype.put = function (...args) {
+    if (this.name === 'records' && quotaRetries++ === 0) {
+      throw new DOMException('Simulated disk quota', 'QuotaExceededError');
+    }
+    return originalPut.apply(this, args);
+  };
+  try {
+    check(await CBFCacheDB.save([make(first, 5, now), make(second, 2, now)], now, now), 'quota retry');
+    check(quotaRetries === 3, 'quota retry count');
+  } finally {
+    IDBObjectStore.prototype.put = originalPut;
+  }
+  await CBFCacheDB.save([make(first, 5, now + 1)], now, now + 1);
+  await CBFCacheDB.save([make(first, 9, now + 2)], now, now + 2);
+  await CBFCacheDB.save([make(first, 3, now - 1)], now, now + 3);
+  const a = await CBFCacheDB.status(first, [hash], now + 3, 'sample');
+  const b = await CBFCacheDB.status(second, [hash], now + 3, 'sample');
+  check(a.history[0].grades.map(grade => grade.earned).join() === '5,9', 'history or ordering');
+  check(b.history[0].grades.map(grade => grade.earned).join() === '2', 'student separation');
+  check(a.matches.length === 1 && a.lastSync === now + 2, 'index or timestamp');
+  const expired = await CBFCacheDB.status(first, [hash], now + CBFCacheModel.MAX_AGE + 3, 'sample');
+  check(!expired.count && !expired.lastSync && !expired.history.length, 'expiry');
+  await CBFCacheDB.clear(now + 4);
+  check(!await CBFCacheDB.save([make(first, 7, now + 5)], now, now + 5), 'clear fence');
+  check(!(await CBFCacheDB.status(first, [hash], now + 5)).count, 'clear index');
+  document.querySelector('#result').textContent = 'PASS';
+})().catch(error => {
+  document.querySelector('#result').textContent = 'FAIL: ' + error.message;
+});
+</script>

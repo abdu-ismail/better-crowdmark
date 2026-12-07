@@ -283,14 +283,14 @@
   }
   function totalScore(doc) {
     const explicit = first(doc, [
-      '[data-testid*="overall" i]', '[data-testid*="total-score" i]',
+      '[data-testid="overall-score"]', '[data-testid*="total-score" i]',
       '[class*="overall-score" i]', '[class*="total-score" i]',
       '[aria-label*="overall score" i]', '[aria-label*="total score" i]'
     ]);
     const explicitScore = explicit ? scoreIn(explicit) || parseScore(text(explicit)) : null;
     if (explicitScore) return explicitScore;
     for (const node of safeQuery(doc, 'dt, th, [aria-label*="overall score" i], [aria-label*="total score" i]')) {
-      if (!visible(node)) continue;
+      if (!visible(node) || !/^(overall|total) (score|grade|marks?)\s*:?$/i.test(text(node) || node.getAttribute?.('aria-label') || '')) continue;
       const next = node.nextElementSibling;
       const score = parseScore(text(next)) || parseScore(text(node.parentElement));
       if (score) return score;
@@ -324,7 +324,7 @@
       score: totalScore(doc),
       questions: Array.from(new Map(pages.map(page => [page.questionId || page.question, {
         id: page.questionId, name: page.question,
-        score: pages.find(other => other.questionId === page.questionId && other.score)?.score || null,
+        score: pages.find(other => (other.questionId || other.question) === (page.questionId || page.question) && other.score)?.score || null,
         pageNumbers: pages.filter(other => (other.questionId || other.question) === (page.questionId || page.question)).map(other => other.pageNumber)
       }])).values()),
       questionScores: pageScores,
@@ -358,7 +358,7 @@
       timer = 0;
       const current = root.location?.href || '';
       const result = extract(doc, current);
-      const signature = JSON.stringify({ ...result, extractedAt: null }, (key, value) => key.startsWith('_') ? undefined : value);
+      const signature = JSON.stringify({ ...result, extractedAt: null, context: options.contextKey?.() }, (key, value) => key.startsWith('_') ? undefined : value);
       if (current !== lastURL || signature !== lastSignature) {
         lastURL = current; lastSignature = signature;
         try { onUpdate(result); } catch { /* consumer errors must not break Crowdmark */ }
@@ -375,7 +375,7 @@
     root.addEventListener?.('popstate', onNavigation);
     root.addEventListener?.('hashchange', onNavigation);
     observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ['href', 'src', 'srcset', 'datetime', 'data-date', 'aria-label', 'class'] });
+      attributeFilter: ['href', 'src', 'srcset', 'datetime', 'data-date', 'aria-label', 'data-current-user-email', 'hidden', 'aria-hidden', 'class'] });
     run();
     return () => {
       observer.disconnect(); clearTimeout(timer);

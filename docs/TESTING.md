@@ -29,3 +29,11 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Cancellation stops after the current item and saves any successful PDFs.
 - [ ] The single visible worker tab is reused for the batch and closed when export finishes or is cancelled; no unauthorized pages are exported.
 - [ ] Disabled PDF, bulk, and bookmark features remove their respective controls.
+
+## Local data
+
+- [ ] Open a course and an assessment with a visible signed-in account email. Confirm automatic synchronization and a timestamp in the popup.
+- [ ] Refresh the current assessment twice with identical marks. Confirm one history entry per question.
+- [ ] Search a feedback keyword. Confirm the matching assessment opens and the cache contains no image URLs or feedback bodies.
+- [ ] Switch accounts and inspect the same assessment URL. Confirm the prior account’s history, bookmarks and corrections are unavailable to the new account.
+- [ ] Clear all BetterCrowdmark data while course tabs are open. Confirm old visits cannot repopulate the cache and manual refresh works afterwards.

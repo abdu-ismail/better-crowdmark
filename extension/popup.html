@@ -13,5 +13,16 @@
 <label><input type="checkbox" data-setting="bulk"> Bulk PDF downloads</label>
 <label><input type="checkbox" data-setting="bookmarks"> Assignment bookmarks</label>
 <div id="bookmarks"></div></section>
+<section><h2>Local data</h2>
+<p id="cache-status" role="status">Checking local data…</p>
+<button id="cache-refresh" type="button">Refresh current page</button>
+<details id="cache-history" hidden><summary>Question grade history</summary><ul id="cache-grades"></ul></details>
+<form id="cache-search">
+<label>Search saved feedback keywords <input id="cache-query" type="search" maxlength="180"></label>
+<button type="submit">Search</button>
+</form>
+<ul id="cache-results" hidden></ul>
+<button id="cache-clear" type="button">Clear all BetterCrowdmark data</button>
+</section>
 <button id="reset">Reset settings</button><p id="status" role="status"></p>
 </main><script src="common.js"></script><script src="popup.js"></script></body></html>

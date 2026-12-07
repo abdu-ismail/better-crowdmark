@@ -69,11 +69,17 @@ No build step or dependency installation is required.
 
 Downloads are reconstructed from the page images available in Crowdmark, not the original uploaded PDF file. Annotated exports may have taller pages. Compatibility with every assessment format has not been verified; if an image link expires, refresh the assessment.
 
+## Local data
+
+Open the BetterCrowdmark popup on a Crowdmark student page to see the last synchronization time, refresh the current page, view its question grade history, or search feedback keywords across cached assessments. Synchronization also runs when supported course and assessment pages render. If the popup asks for your account email, open Crowdmark’s account menu and try again while the email is visible. Layouts without a recognizable account control skip synchronization and access to saved student data. Reload the Crowdmark page after switching accounts.
+
+Cached records expire after 120 days and are limited to 600 entries across accounts. Each question retains up to eight observed grade changes. This history starts when BetterCrowdmark first sees the grade. Feedback search returns assessment links for indexed keyword matches. Use **Clear all BetterCrowdmark data** to remove the cache, bookmarks, corrections, and preferences for all students in this browser profile. Legacy bookmarks and corrections had no account identifier and are not assigned to a student automatically. Clear all also removes that legacy data.
+
 ## Privacy
 
 The extension reads only information rendered in the currently open Crowdmark student page. A local extraction layer normalizes visible course/term, assessment dates and status, scores, question labels and scores, comments, rubric rows, submission page image references, and supported annotation metadata when those fields are present. It does not call Crowdmark data endpoints, inspect authentication credentials, read hidden application state, or infer fields that are not visible. Image URL query strings are removed from the normalized metadata; PDF export uses the displayed page image in the authenticated tab.
 
-Extraction runs in the page and is not uploaded or stored by the extraction layer. The background worker retrieves assignment images from `assets.crowdmark.com` using the image URLs available to the page. The extension does not modify grades or submissions or send assignment data to unrelated services. Settings, bookmarks (assessment URLs and titles), and hashed correction identifiers are saved in the browser's local extension storage. PDFs are generated on demand and are not retained by the extension.
+The local cache stores course and assessment metadata, numerical scores, and an index of hashed feedback keywords in IndexedDB under an account-derived key. It does not store feedback bodies, grader names, submission images, or image URLs. The background worker retrieves assignment images from `assets.crowdmark.com` using the image URLs available to the page. The extension does not modify grades or submissions or send assignment data to unrelated services. Preferences, account-scoped bookmarks, and hashed correction identifiers are saved in the browser's local extension storage. PDFs are generated on demand and are not retained by the extension.
 
 ## Contributing
 

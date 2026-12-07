@@ -20,6 +20,8 @@
         "pdf.js",
         "zip.js",
         "extraction.js",
+        "cache-model.js",
+        "cache-page.js",
         "content.js"
       ],
       "css": [

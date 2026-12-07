@@ -8,8 +8,43 @@
   const assessment=()=>CBFCommon.assessmentURL(location.href);
   const keyFor=(p,c,i)=>CBFCommon.commentKey(assessment()||location.href,p,c,i);
   function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();}
-  chrome.storage.local.get(['settings','corrections','bookmarks']).then(state=>{settings={...CBFCommon.defaults,...state.settings};corrections=state.corrections||{};bookmarks=state.bookmarks||{};updateSettings();});
-  chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.settings){settings={...CBFCommon.defaults,...changes.settings.newValue};updateSettings();}if(changes.corrections){corrections=changes.corrections.newValue||{};signature='';refresh();}if(changes.bookmarks){bookmarks=changes.bookmarks.newValue||{};updateBookmark();}});
+  let savedIdentity, savedURL, savedRequest = 0;
+  const localMessage = message => chrome.runtime.sendMessage(message).catch(() => null);
+
+  async function savedAction(action, fields = {}) {
+    const url = assessment(), identity = CBFCachePage.identity();
+    const student = await CBFCachePage.account();
+    if (!student || !url || url !== assessment() || identity !== CBFCachePage.identity()) return null;
+    return localMessage({ type: 'CBF_CACHE_SAVED', student, url, action, ...fields });
+  }
+
+  async function loadSaved() {
+    const identity = CBFCachePage.identity(), url = assessment();
+    const request = ++savedRequest;
+    if (savedIdentity !== identity || savedURL !== url) {
+      savedIdentity = identity; savedURL = url;
+      corrections = {}; bookmarks = {}; signature = '';
+    }
+    const state = await savedAction('read');
+    if (request !== savedRequest || identity !== CBFCachePage.identity() || url !== assessment()) return;
+    corrections = state?.corrections || {};
+    bookmarks = state?.bookmarks || {};
+    signature = '';
+    refresh();
+  }
+
+  chrome.storage.local.get('settings').then(({ settings: stored }) => {
+    settings = { ...CBFCommon.defaults, ...stored };
+    updateSettings();
+  }).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.settings) {
+      settings = { ...CBFCommon.defaults, ...changes.settings.newValue };
+      updateSettings();
+    }
+    if (Object.keys(changes).some(key => key.startsWith('saved:'))) loadSaved();
+  });
   const extractedPages=()=>CBFExtract.collectPages(document,location.href);
   const pages=()=>extractedPages().map(item=>item._page);
   function collect(){
@@ -26,7 +61,7 @@
   launcher.id='cbf-launcher';launcher.hidden=true;
   const panel=el('aside');panel.id='cbf-panel';panel.hidden=true;panel.setAttribute('aria-label','Assessment feedback');
   const heading=el('h2','Assessment feedback'), toolbar=el('div','','cbf-toolbar'), list=el('div'), progress=el('p','','cbf-progress');
-  const toggle=button('Show original bubbles',()=>{sideOn=!sideOn;settings.sideCards=sideOn;chrome.storage.local.set({settings});applyMode();});
+  const toggle=button('Show original bubbles',()=>{sideOn=!sideOn;settings.sideCards=sideOn;localMessage({ type:'CBF_CACHE_PREF', key:'sideCards', value:sideOn });applyMode();});
   const copy=button('Copy all',async()=>{try{await navigator.clipboard.writeText(collect().flatMap(p=>p.comments.map(c=>p.question+' · Page '+p.number+'\n'+c.text)).join('\n\n'));copy.textContent='Copied!';}catch{copy.textContent='Copy failed';}setTimeout(()=>copy.textContent='Copy all',1500);});
   toolbar.append(copy,toggle,button('Close',()=>panel.hidden=true));panel.append(heading,toolbar,progress,list);
   document.body.append(launcher,panel);
@@ -37,7 +72,8 @@
     if(settings.checklists){
       const label=el('label','','cbf-check');const input=el('input');input.type='checkbox';const key=keyFor(p,c,i);input.checked=!!corrections[key];card.classList.toggle('cbf-done',input.checked);
       label.append(input,document.createTextNode(' Addressed'));card.append(label);
-      input.addEventListener('change',async()=>{const latest=(await chrome.storage.local.get('corrections')).corrections||{};if(input.checked)latest[key]=true;else delete latest[key];await chrome.storage.local.set({corrections:latest});});
+      input.addEventListener('change',async()=>{const result = await savedAction('correction', { hash: key.split('|').at(-1), checked: input.checked });
+        if (!result?.ok) { input.checked = !!corrections[key]; input.title = 'Show your Crowdmark account email to save corrections.'; }});
     }
     if(!side)card.append(button('View page ↗',()=>{panel.hidden=true;p.page.scrollIntoView({block:'center',behavior:'smooth'});p.page.classList.add('cbf-flash');setTimeout(()=>p.page.classList.remove('cbf-flash'),1800);}));
     return card;
@@ -169,7 +205,8 @@
     const old=$('#cbf-bookmark');if(!settings.bookmarks||!assessment()){old?.remove();return;}
     if(old){updateBookmark();return;}
     const toolbar=$('.score-view__actions');if(!toolbar)return;
-    const b=button('',async()=>{const url=assessment();if(!url)return;const latest=(await chrome.storage.local.get('bookmarks')).bookmarks||{};if(latest[url])delete latest[url];else latest[url]=decodeURIComponent(new URL(url).pathname.split('/').pop()).replace(/-/g,' ');await chrome.storage.local.set({bookmarks:latest});});b.id='cbf-bookmark';b.className='link--button feather-icon';toolbar.append(b);updateBookmark();
+    const b=button('',async()=>{const url=assessment();if(!url)return;const result = await savedAction('bookmark', { name: document.querySelector('main h1, h1')?.textContent?.trim() || new URL(url).pathname.split('/').pop() });
+      if (!result?.ok) b.title = 'Show your Crowdmark account email to save bookmarks.';});b.id='cbf-bookmark';b.className='link--button feather-icon';toolbar.append(b);updateBookmark();
   }
   function courseLinks(){const seen=new Map();for(const a of $$('a[href]')){const url=CBFCommon.assessmentURL(a.href);if(!url)continue;const name=a.textContent.trim().replace(/\s+/g,' ')||new URL(url).pathname.split('/').pop();if(!seen.has(url))seen.set(url,{url,name});}return [...seen.values()];}
   function installBulk(){
@@ -210,7 +247,12 @@
   }
   document.addEventListener('click',e=>{const w=$('#cbf-pdf');if(w&&!w.contains(e.target)){$('#cbf-menu').hidden=true;$('button',w).setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.hidden=true;const m=$('#cbf-menu');if(m)m.hidden=true;}});
-  CBFExtract.observe(()=>refresh(),{
+  CBFExtract.observe(snapshot=>{
+    if (savedIdentity !== CBFCachePage.identity() || savedURL !== assessment()) loadSaved();
+    refresh();
+    CBFCachePage.sync(snapshot);
+  },{
+    contextKey: CBFCachePage.identity,
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
