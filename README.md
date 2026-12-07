@@ -16,10 +16,9 @@ An unofficial Chrome/Brave extension that makes returned Crowdmark assignments e
 ## Install (Chrome, Brave, Edge)
 
 1. Download/extract this repository or release ZIP.
-2. Disable old Crowdmark Tampermonkey scripts to avoid duplicate controls.
-3. Open `chrome://extensions` (Brave: `brave://extensions`).
-4. Enable Developer mode, choose **Load unpacked**, and select the `extension` directory (the one containing manifest.json).
-5. Refresh your returned Crowdmark assessment.
+2. Open `chrome://extensions` (Brave: `brave://extensions`).
+3. Enable Developer mode, choose **Load unpacked**, and select the `extension` directory (the one containing manifest.json).
+4. Refresh your returned Crowdmark assessment.
 
 ## Use
 
@@ -35,6 +34,6 @@ No build or dependency installation is needed. Load the extension directory unpa
 
 ### Limitations
 
-Exports reconstruct the visible returned submission from Crowdmark's page images; they are not the originally uploaded editable PDF binary. Handwritten SVG marks are rasterized. Feedback length can increase PDF page height. The extension depends on Crowdmark's current DOM and signed image URLs. If those expire, reload the assessment. The current selectors were inspected on a returned assigned assessment; end-to-end browser installation and PDF export still need manual validation.
+Exports reconstruct the visible returned submission from Crowdmark's page images; they are not the originally uploaded editable PDF binary. Handwritten SVG marks are rasterized. Feedback length can increase PDF page height. The extension depends on Crowdmark's current DOM and signed image URLs. If those expire, reload the assessment. Compatibility with all Crowdmark assessment formats has not yet been verified.
 
 Not affiliated with or endorsed by Crowdmark.
