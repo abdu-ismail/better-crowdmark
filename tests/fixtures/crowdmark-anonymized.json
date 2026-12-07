@@ -25,6 +25,7 @@
     "tree": {
       "tag": "main",
       "children": [
+        { "tag": "a", "attrs": { "href": "https://app.crowdmark.com/student/courses/course-fixture" }, "text": "MATH 150 - Fall 2026" },
         { "tag": "h1", "text": "Quiz 1" },
         { "tag": "span", "attrs": { "data-testid": "overall-score" }, "text": "Score: 8 / 10" },
         { "tag": "p", "text": "Returned and feedback available" },
