@@ -351,7 +351,12 @@
         try { onUpdate(result); } catch { /* consumer errors must not break Crowdmark */ }
       }
     };
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(run, options.debounceMs || 180); };
+    const schedule = records => {
+      if (options.ignoreMutation && records?.length && records.every(mutation => {
+        try { return options.ignoreMutation(mutation); } catch { return false; }
+      })) return;
+      clearTimeout(timer); timer = setTimeout(run, options.debounceMs || 180);
+    };
     const observer = new root.MutationObserver(schedule);
     observer.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ['href', 'src', 'srcset', 'datetime', 'data-date', 'aria-label', 'class'] });
