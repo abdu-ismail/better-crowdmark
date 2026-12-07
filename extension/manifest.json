@@ -19,6 +19,7 @@
         "common.js",
         "pdf.js",
         "zip.js",
+        "extraction.js",
         "content.js"
       ],
       "css": [
