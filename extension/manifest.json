@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Better Crowdmark",
+  "version": "1.0.0",
+  "description": "Readable assignment feedback, side annotations and clean or annotated PDF downloads.",
+  "host_permissions": ["https://assets.crowdmark.com/*"],
+  "background": {"service_worker": "background.js"},
+  "content_scripts": [{"matches": ["https://app.crowdmark.com/*"], "js": ["pdf.js", "content.js"], "css": ["content.css"], "run_at": "document_idle"}],
+  "action": {"default_title": "Better Crowdmark"}
+}
