@@ -10,28 +10,17 @@
   function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();}
   chrome.storage.local.get(['settings','corrections','bookmarks']).then(state=>{settings={...CBFCommon.defaults,...state.settings};corrections=state.corrections||{};bookmarks=state.bookmarks||{};updateSettings();});
   chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;if(changes.settings){settings={...CBFCommon.defaults,...changes.settings.newValue};updateSettings();}if(changes.corrections){corrections=changes.corrections.newValue||{};signature='';refresh();}if(changes.bookmarks){bookmarks=changes.bookmarks.newValue||{};updateBookmark();}});
-  const pages=()=>$$('.score-view__page').filter(p=>$('img[alt="Page of student work"],img.cm-aspect-img',p));
+  const extractedPages=()=>CBFExtract.collectPages(document,location.href);
+  const pages=()=>extractedPages().map(item=>item._page);
   function collect(){
-    let question='Feedback', number=0;
-    return pages().map(page=>{
-      const container=page.closest('.score-view__page-container')||page.parentElement;
-      const label=$('.question-label',container);
-      if(label){question=label.textContent.trim();number=0;}
-      number++;
-      const comments=$$('.cm-comment',page).map(original=>{
-        const content=$('.comment__preview-container .processed-text',original)||$('.comment__preview-container',original);
-        if(!content)return null;
-        const clone=content.cloneNode(true);
-        $$('.MathJax',clone).forEach(m=>{
-          const math=$('.MJX_Assistive_MathML',m);
-          m.replaceWith(document.createTextNode((math||m).textContent));
-        });
-        $$('script,style,.MathJax_Preview,mjx-assistive-mml',clone).forEach(n=>n.remove());
-        const text=clone.textContent.replace(/\s+/g,' ').trim();
-        return {text,original,x:parseFloat(original.style.left)||0,y:parseFloat(original.style.top)||0};
-      }).filter(c=>c?.text);
-      return {page,container,question,number,comments};
-    });
+    return extractedPages().map(item=>({
+      page:item._page,container:item._container,question:item.question,
+      questionId:item.questionId,number:item.pageNumber,
+      comments:item.feedback.map(comment=>({
+        text:comment.text,original:comment._element,x:comment.x,y:comment.y,
+        id:comment.id,author:comment.author,authorRole:comment.authorRole
+      }))
+    }));
   }
   const launcher=button('Feedback',()=>{panel.hidden=!panel.hidden;});
   launcher.id='cbf-launcher';launcher.hidden=true;
@@ -221,6 +210,11 @@
   }
   document.addEventListener('click',e=>{const w=$('#cbf-pdf');if(w&&!w.contains(e.target)){$('#cbf-menu').hidden=true;$('button',w).setAttribute('aria-expanded','false');}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){panel.hidden=true;const m=$('#cbf-menu');if(m)m.hidden=true;}});
-  let timer;new MutationObserver(mutations=>{if(mutations.every(m=>m.target.closest?.('#cbf-panel,#cbf-pdf,#cbf-launcher,.cbf-side,#cbf-bulk-dialog')))return;clearTimeout(timer);timer=setTimeout(refresh,150);}).observe(document.body,{subtree:true,childList:true,characterData:true});
-  refresh();
+  CBFExtract.observe(()=>refresh(),{
+    debounceMs:150,
+    ignoreMutation:mutation=>{
+      const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
+      return !!target?.closest?.('#cbf-panel,#cbf-pdf,#cbf-launcher,.cbf-side,#cbf-bulk-dialog');
+    }
+  });
 })();
