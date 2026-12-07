@@ -71,7 +71,9 @@ Downloads are reconstructed from the page images available in Crowdmark, not the
 
 ## Privacy
 
-The extension runs on `app.crowdmark.com`. Its background worker retrieves assignment images from `assets.crowdmark.com` using image URLs already available on the page. It does not modify grades or submissions, or send assignment data to unrelated services. Settings, bookmarks (assessment URLs and titles), and hashed correction identifiers are saved in the browser's local extension storage. PDFs are generated on demand and are not retained by the extension.
+The extension reads only information rendered in the currently open Crowdmark student page. A local extraction layer normalizes visible course/term, assessment dates and status, scores, question labels and scores, comments, rubric rows, submission page image references, and supported annotation metadata when those fields are present. It does not call Crowdmark data endpoints, inspect authentication credentials, read hidden application state, or infer fields that are not visible. Image URL query strings are removed from the normalized metadata; PDF export uses the displayed page image in the authenticated tab.
+
+Extraction runs in the page and is not uploaded or stored by the extraction layer. The background worker retrieves assignment images from `assets.crowdmark.com` using the image URLs available to the page. The extension does not modify grades or submissions or send assignment data to unrelated services. Settings, bookmarks (assessment URLs and titles), and hashed correction identifiers are saved in the browser's local extension storage. PDFs are generated on demand and are not retained by the extension.
 
 ## Contributing
 
