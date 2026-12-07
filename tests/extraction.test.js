@@ -160,3 +160,23 @@ test('observer re-extracts asynchronous course updates and ignores extension-onl
   assert.equal(seen.length,2);
   stop();
 });
+
+test('graded assessment reads Crowdmark’s visible total points beside the percentage', () => {
+  const url = 'https://app.crowdmark.com/student/assessments/graded-fixture';
+  const points = { tag: 'span', attrs: { class: 'total-score__total-points' }, text: '( 7.5 / 12 )' };
+  const fixture = {
+    url, title: 'Graded fixture',
+    tree: { tag: 'main', children: [
+      { tag: 'h1', text: 'Practice assignment' },
+      { attrs: { class: 'total-score__score-breakdown' }, children: [
+        { tag: 'span', attrs: { class: 'total-score__score-percentage' }, text: '63%' }, points
+      ] }
+    ] }
+  };
+  const grade = extract.extract(makeDocument(fixture), url).assessment;
+  assert.equal(grade.status, 'graded');
+  assert.equal(grade.score.earned, 7.5);
+  assert.equal(grade.score.possible, 12);
+  points.attrs.hidden = '';
+  assert.equal(extract.extract(makeDocument(fixture), url).assessment.score, null);
+});

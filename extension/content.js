@@ -138,7 +138,14 @@
   toolbar.append(copy, help);
   header.append(toolbar, progress);
   panel.append(header, list);
-  document.body.append(launcher, panel, notice);
+  const assessmentTools = el('div', '', 'cbf-ui');
+  assessmentTools.id = 'cbf-assessment-tools';
+  assessmentTools.setAttribute('role', 'group');
+  assessmentTools.setAttribute('aria-label', 'BetterCrowdmark');
+  const toolLabel = el('span', 'BetterCrowdmark', 'cbf-assessment-tools-label');
+  toolLabel.setAttribute('aria-hidden', 'true');
+  assessmentTools.append(toolLabel, launcher);
+  document.body.append(panel, notice);
 
   function applyMode() {
     document.body.classList.toggle('cbf-side-on', sideOn);
@@ -188,8 +195,14 @@
   }
 
   function refresh() {
-    installExport();
-    installBookmark();
+    const nativeToolbar = assessment() && $('.score-view__actions');
+    if (nativeToolbar && assessmentTools.nextElementSibling !== nativeToolbar) {
+      nativeToolbar.before(assessmentTools);
+    } else if (!nativeToolbar) {
+      assessmentTools.remove();
+    }
+    installExport(nativeToolbar);
+    installBookmark(nativeToolbar);
     installBulk();
     if (location.href !== currentURL) {
       currentURL = location.href;
@@ -202,7 +215,8 @@
     if (data.some(p => p.comments.length)) cached = data;
     const count = data.reduce((total, p) => total + p.comments.length, 0);
     launcher.hidden = !data.length || !settings.panel;
-    if (launcher.hidden) setPanel(false);
+    assessmentTools.hidden = launcher.hidden && !assessmentTools.querySelector('#cbf-pdf, #cbf-bookmark');
+    if (launcher.hidden || !nativeToolbar) setPanel(false);
     const title = 'Feedback (' + count + ')';
     if (launcher.textContent !== title) launcher.textContent = title;
     copy.disabled = !count;
@@ -361,9 +375,9 @@
     if (control.getAttribute('aria-pressed') !== String(saved)) control.setAttribute('aria-pressed', String(saved));
   }
 
-  function installBookmark() {
-    const old = $('#cbf-bookmark');
-    if (!settings.bookmarks || !assessment()) {
+  function installBookmark(toolbar) {
+    const old = assessmentTools.querySelector('#cbf-bookmark');
+    if (!settings.bookmarks || !toolbar) {
       old?.remove();
       return;
     }
@@ -371,8 +385,6 @@
       updateBookmark();
       return;
     }
-    const toolbar = $('.score-view__actions');
-    if (!toolbar) return;
     const control = button('Bookmark', async () => {
       const url = assessment();
       if (!url || control.getAttribute('aria-busy') === 'true') return;
@@ -389,7 +401,7 @@
     });
     control.id = 'cbf-bookmark';
     control.className = 'cbf-ui cbf-button';
-    toolbar.append(control);
+    assessmentTools.append(control);
     updateBookmark();
   }
 
@@ -554,9 +566,9 @@
     if (restoreFocus) trigger.focus();
   }
 
-  function installExport() {
-    const old = $('#cbf-pdf');
-    const print = $('.score-view__actions button:has(.feather-printer)');
+  function installExport(toolbar) {
+    const old = assessmentTools.querySelector('#cbf-pdf');
+    const print = toolbar && toolbar.querySelector('button:has(.feather-printer)');
     if (!settings.pdf || !print) {
       old?.remove();
       return;
@@ -589,7 +601,7 @@
       menu.append(option);
     }
     wrap.append(trigger, menu);
-    print.after(wrap);
+    launcher.after(wrap);
   }
 
   document.addEventListener('click', event => {
@@ -622,7 +634,7 @@
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
-      return !!target?.closest?.('#cbf-panel,#cbf-pdf,#cbf-launcher,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
+      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
     }
   });
 })();

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Better Crowdmark",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Readable assignment feedback, side annotations and clean or annotated PDF downloads.",
   "host_permissions": [
     "https://assets.crowdmark.com/*",

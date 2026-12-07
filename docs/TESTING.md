@@ -40,6 +40,8 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 
 ## Dashboard and accessibility
 
+- [ ] Open a graded assessment with the dashboard already open. Confirm the points beside the percentage appear automatically in Assignments and Analytics when the grade renders.
+- [ ] Confirm that Feedback, Download PDF and Bookmark appear in the BetterCrowdmark row directly above Print, Shareable link and Hide feedback.
 - [ ] Open the full dashboard from a signed-in Crowdmark course tab. Check all seven sections, use the browser Back button, and confirm the active section and focus follow navigation.
 - [ ] Follow a course's saved-assignment link, filter by course and assignment name, and confirm Analytics uses only cached scores with explicit point totals.
 - [ ] Bookmark an assessment and address a comment. Confirm it appears under Saved assignments and Study Tools, then remove its bookmark from the dashboard.

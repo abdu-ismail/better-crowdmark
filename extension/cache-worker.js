@@ -58,7 +58,9 @@
       if (sender.origin !== APP || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) return { ok: false };
       const tab = await chrome.tabs.get(sender.tab.id);
       const route = pageRoute(tab.url);
-      return { ok: !!route && await save(message.data, route) };
+      const ok = !!route && await save(message.data, route);
+      if (ok) chrome.runtime.sendMessage?.({ type: 'CBF_CACHE_UPDATED', tabId: tab.id }).catch(() => {});
+      return { ok };
     }
     if (message.type === 'CBF_CACHE_PREF') {
       if (!extensionView && (sender.origin !== APP || sender.frameId !== 0 || !sender.tab)) return { ok: false };

@@ -419,6 +419,10 @@ if (!workspace) {
     if (document.visibilityState === 'visible') loadData('CBF_CACHE_STATUS', true);
   };
   window.addEventListener('focus', recheck);
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (sender.id === chrome.runtime.id && !sender.tab
+        && message?.type === 'CBF_CACHE_UPDATED' && message.tabId === sourceId) recheck();
+  });
   chrome.tabs.onRemoved.addListener(id => { if (id === sourceId) recheck(); });
   chrome.tabs.onUpdated.addListener((id, change) => {
     if (id === sourceId && (change.url || change.status === 'complete')) recheck();

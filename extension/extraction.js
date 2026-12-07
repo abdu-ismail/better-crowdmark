@@ -282,6 +282,10 @@
     return rows.filter((row, i) => rows.findIndex(other => other.id && row.id ? row.id === other.id : other.criterion === row.criterion) === i);
   }
   function totalScore(doc) {
+    const points = first(doc, ['.total-score__score-breakdown .total-score__total-points']);
+    const fraction = text(points).match(/^\(\s*(-?\d+(?:\.\d+)?\s*\/\s*-?\d+(?:\.\d+)?)\s*\)$/);
+    const pointsScore = fraction && parseScore(fraction[1]);
+    if (pointsScore) return pointsScore;
     const explicit = first(doc, [
       '[data-testid="overall-score"]', '[data-testid*="total-score" i]',
       '[class*="overall-score" i]', '[class*="total-score" i]',
@@ -316,12 +320,13 @@
     const feedback = pages.flatMap(page => page.feedback).map(({ _element, _index, ...item }) => item);
     const pageScores = pages.filter(page => page.score).map(page => ({ questionId: page.questionId, question: page.question,
       pageNumber: page.pageNumber, ...page.score }));
+    const overallScore = parsed.type === 'assessment' ? totalScore(doc) : null;
     const assessment = parsed.type === 'assessment' ? {
       id: idFrom(doc, ['data-assessment-id']) || parsed.id,
       name: name.slice(0, 240), url: parsed.url,
-      status: gradingStatus(text(doc)),
+      status: overallScore ? 'graded' : gradingStatus(text(doc)),
       ...dateFields(doc),
-      score: totalScore(doc),
+      score: overallScore,
       questions: Array.from(new Map(pages.map(page => [page.questionId || page.question, {
         id: page.questionId, name: page.question,
         score: pages.find(other => (other.questionId || other.question) === (page.questionId || page.question) && other.score)?.score || null,

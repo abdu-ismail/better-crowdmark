@@ -1,4 +1,30 @@
-#cbf-launcher, #cbf-bulk {
+.header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+.header-section__total-score > #cbf-assessment-tools,
+.header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .score-view__actions {
+  grid-column: 2;
+  justify-self: end;
+}
+.header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .total-score__score-breakdown {
+  grid-row: 1 / span 2;
+}
+#cbf-assessment-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--cbf-space-2);
+  margin-block-end: var(--cbf-space-2);
+}
+.cbf-assessment-tools-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cbf-ink);
+}
+
+#cbf-bulk {
   position: fixed;
   inset-inline-end: clamp(12px, 2vw, 24px);
   inset-block-end: 18px;
@@ -121,6 +147,23 @@ body.cbf-side-on .cbf-page-with-side .cm-comment:not(:focus-within) { opacity: 0
   #cbf-menu { inset-inline-start: 0; inset-inline-end: auto; }
 }
 @media print {
-  #cbf-launcher, #cbf-panel, #cbf-pdf, #cbf-bookmark, #cbf-bulk, #cbf-bulk-dialog, #cbf-page-notice, .cbf-side { display: none !important; }
+  #cbf-assessment-tools, #cbf-panel, #cbf-pdf, #cbf-bookmark, #cbf-bulk, #cbf-bulk-dialog, #cbf-page-notice, .cbf-side { display: none !important; }
   body.cbf-side-on .cbf-page-with-side .cm-comment:not(:focus-within) { opacity: 1 !important; }
+}
+
+@media (max-width: 520px) {
+  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .header-section__total-score > #cbf-assessment-tools,
+  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .score-view__actions {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .total-score__score-breakdown {
+    grid-row: auto;
+  }
+  #cbf-assessment-tools {
+    justify-content: flex-start;
+  }
 }
