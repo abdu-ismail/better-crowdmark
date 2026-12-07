@@ -1,0 +1,77 @@
+{
+  "coursePage": {
+    "title": "Crowdmark",
+    "url": "https://app.crowdmark.com/student/courses/course-fixture",
+    "tree": {
+      "tag": "main",
+      "children": [
+        { "tag": "h1", "text": "MATH 150 - Fall 2026" },
+        {
+          "tag": "article",
+          "attrs": { "data-testid": "assessment-card" },
+          "children": [
+            { "tag": "a", "attrs": { "href": "https://app.crowdmark.com/student/assessments/quiz-fixture" }, "text": "Quiz 1" },
+            { "tag": "span", "attrs": { "data-testid": "assessment-score" }, "text": "Score: 8 / 10" },
+            { "tag": "p", "text": "Returned · Due date" },
+            { "tag": "time", "attrs": { "datetime": "2026-11-20T23:59:00Z", "aria-label": "Due date" }, "text": "Nov 20" }
+          ]
+        }
+      ]
+    }
+  },
+  "assessmentPage": {
+    "title": "Quiz 1 - Crowdmark",
+    "url": "https://app.crowdmark.com/student/assessments/quiz-fixture",
+    "tree": {
+      "tag": "main",
+      "children": [
+        { "tag": "h1", "text": "Quiz 1" },
+        { "tag": "span", "attrs": { "data-testid": "overall-score" }, "text": "Score: 8 / 10" },
+        { "tag": "p", "text": "Returned and feedback available" },
+        { "tag": "section", "attrs": { "data-testid": "rubric" },
+          "children": [
+            { "tag": "table", "children": [
+              { "tag": "tr", "attrs": { "data-criterion-id": "criterion-fixture" },
+                "children": [
+                  { "tag": "th", "text": "Proof structure" },
+                  { "tag": "td", "children": [
+                    { "tag": "span", "attrs": { "class": "score-value" }, "text": "2 / 3" },
+                    { "tag": "span", "attrs": { "class": "feedback-text" }, "text": "State the induction hypothesis." }
+                  ]}
+                ]
+              }
+            ]}
+          ]
+        },
+        { "tag": "div", "attrs": { "class": "score-view__page-container" },
+          "children": [
+            { "tag": "div", "attrs": { "class": "question-label", "data-question-id": "question-fixture" }, "text": "Question 1" },
+            { "tag": "span", "attrs": { "class": "score-value" }, "text": "Score: 2 / 3" },
+            { "tag": "div", "attrs": { "class": "score-view__page", "data-page-id": "page-fixture" },
+              "children": [
+                { "tag": "img", "attrs": {
+                  "alt": "Page of student work",
+                  "src": "https://assets.crowdmark.com/pages/page-fixture.jpg?token=fixture-redacted",
+                  "width": "1200", "height": "1600"
+                }},
+                { "tag": "div", "attrs": { "class": "cm-comment", "data-comment-id": "comment-fixture" },
+                  "children": [
+                    { "tag": "div", "attrs": { "class": "comment__preview-container" },
+                      "children": [
+                        { "tag": "span", "attrs": { "class": "processed-text" }, "text": "State the induction hypothesis." }
+                      ]
+                    },
+                    { "tag": "span", "attrs": { "class": "comment-author" }, "text": "Teaching Assistant" }
+                  ]
+                },
+                { "tag": "svg", "attrs": { "class": "freeform-annotations" },
+                  "children": [{ "tag": "path" }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
