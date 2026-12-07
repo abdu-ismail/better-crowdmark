@@ -20,18 +20,55 @@
 }
 .cbf-assessment-tools-label {
   font-size: 13px;
-  font-weight: 700;
-  color: var(--cbf-ink);
 }
 
-#cbf-bulk {
-  position: fixed;
-  inset-inline-end: clamp(12px, 2vw, 24px);
-  inset-block-end: 18px;
-  z-index: 900;
-  min-height: 42px;
-  box-shadow: var(--cbf-shadow);
+#cbf-assessment-tools .cbf-button, #cbf-bulk.cbf-button {
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #3d4657;
+  font: inherit;
 }
+#cbf-assessment-tools .cbf-button:hover, #cbf-bulk.cbf-button:hover,
+#cbf-assessment-tools .cbf-button[aria-pressed="true"] {
+  background: #eef1f6;
+  color: #263043;
+}
+#cbf-assessment-tools { font: inherit; font-size: 13.5px; }
+.cbf-assessment-tools-label { color: #575c66; font-weight: 600; }
+#cbf-bulk.cbf-button { margin-block: 4px 12px; font-size: 13.5px; }
+
+#cbf-sidebar-settings {
+  position: absolute;
+  inset-inline-end: 16px;
+  inset-block-end: 24px;
+  color: #575c66;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+#cbf-sidebar-settings summary { cursor: pointer; }
+#cbf-sidebar-settings summary:hover { color: #2f3239; text-decoration: underline; }
+#cbf-sidebar-settings :focus-visible { outline: 2px solid #475b83; outline-offset: 3px; }
+.cbf-sidebar-settings-form {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 8px);
+  width: 216px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 8px 12px;
+  border: 1px solid #dce1e9;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 3px 12px #2630431a;
+  color: #2f3239;
+}
+.cbf-sidebar-settings-form label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.cbf-sidebar-settings-form input { margin: 0; }
+.cbf-sidebar-settings-form p { margin: 4px 0 0; }
+.cbf-sidebar-settings-form p:empty { margin: 0; }
 
 #cbf-panel {
   position: fixed;
@@ -147,7 +184,7 @@ body.cbf-side-on .cbf-page-with-side .cm-comment:not(:focus-within) { opacity: 0
   #cbf-menu { inset-inline-start: 0; inset-inline-end: auto; }
 }
 @media print {
-  #cbf-assessment-tools, #cbf-panel, #cbf-pdf, #cbf-bookmark, #cbf-bulk, #cbf-bulk-dialog, #cbf-page-notice, .cbf-side { display: none !important; }
+  #cbf-sidebar-settings, #cbf-assessment-tools, #cbf-panel, #cbf-pdf, #cbf-bookmark, #cbf-bulk, #cbf-bulk-dialog, #cbf-page-notice, .cbf-side { display: none !important; }
   body.cbf-side-on .cbf-page-with-side .cm-comment:not(:focus-within) { opacity: 1 !important; }
 }
 

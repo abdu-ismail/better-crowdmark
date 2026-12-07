@@ -38,13 +38,14 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Switch accounts and inspect the same assessment URL. Confirm the prior account’s history, bookmarks and corrections are unavailable to the new account.
 - [ ] Clear all BetterCrowdmark data while course tabs are open. Confirm old visits cannot repopulate the cache and manual refresh works afterwards.
 
-## Dashboard and accessibility
+## Popup and accessibility
 
-- [ ] Open a graded assessment with the dashboard already open. Confirm the points beside the percentage appear automatically in Assignments and Analytics when the grade renders.
+- [ ] Open a graded assessment and then open the extension popup. Confirm the points beside the percentage appear automatically in Assignments and Analytics when the grade renders.
 - [ ] Confirm that Feedback, Download PDF and Bookmark appear in the BetterCrowdmark row directly above Print, Shareable link and Hide feedback.
-- [ ] Open the full dashboard from a signed-in Crowdmark course tab. Check all seven sections, use the browser Back button, and confirm the active section and focus follow navigation.
+- [ ] Open the extension popup from a signed-in course tab. Check the wider layout and all seven sections, and confirm the active section and focus follow navigation.
 - [ ] Follow a course's saved-assignment link, filter by course and assignment name, and confirm Analytics uses only cached scores with explicit point totals.
-- [ ] Bookmark an assessment and address a comment. Confirm it appears under Saved assignments and Study Tools, then remove its bookmark from the dashboard.
-- [ ] Test loading, empty search, and failed sync states. Close the source Crowdmark tab and confirm the dashboard clears account-scoped data from view.
+- [ ] Bookmark an assessment and address a comment. Confirm it appears under Saved assignments and Study Tools, then remove its bookmark from the popup.
+- [ ] Test loading, empty search, and failed sync states. Open the popup on a different site and confirm account-scoped data is unavailable.
 - [ ] At narrow and wide widths, confirm tables scroll within their cards, controls fit, and original bubbles restore the native assessment layout.
 - [ ] Tab through the assessment controls. Confirm focus returns after closing feedback, the PDF disclosure, and the bulk dialog with Escape. Verify native Print still works and assessment feedback controls stay hidden on course pages.
+- [ ] Open BetterCrowdmark next to Help in the sidebar. Toggle a preference, check that the popup reflects it, and close the disclosure with Escape.

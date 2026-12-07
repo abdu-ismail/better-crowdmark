@@ -1,5 +1,4 @@
-.cbf-app { margin: 0; width: min(420px, 100vw); background: var(--cbf-canvas); }
-.cbf-app.is-workspace { width: 100%; min-height: 100vh; }
+.cbf-app { margin: 0; width: 680px; background: var(--cbf-canvas); }
 .cbf-app h1, .cbf-app h2, .cbf-app p, .cbf-app dl, .cbf-app dd { margin: 0; }
 .cbf-app h1 { font-size: clamp(23px, 4vw, 34px); line-height: 1.15; letter-spacing: -.035em; }
 .cbf-app h2 { font-size: 16px; line-height: 1.35; letter-spacing: -.015em; }
@@ -9,7 +8,7 @@
 .skip-link:focus {
   position: absolute; z-index: 2; inset: 8px auto auto 8px; padding: 8px 12px; background: var(--cbf-surface);
 }
-.app-sidebar { padding: 14px 16px; background: var(--cbf-surface); border-bottom: 1px solid var(--cbf-line); }
+.app-sidebar { padding: 16px 24px; background: var(--cbf-surface); border-bottom: 1px solid var(--cbf-line); }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 730; letter-spacing: -.025em; }
 .brand img { display: block; flex: 0 0 auto; border-radius: var(--cbf-radius); }
 .app-sidebar nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
@@ -19,8 +18,7 @@
 }
 .app-sidebar nav a:hover, .app-sidebar nav a[aria-current] { color: var(--cbf-brand); background: var(--cbf-brand-soft); }
 .app-sidebar nav a[aria-current] { font-weight: 750; }
-.app-sidebar .workspace-link { margin-top: 10px; }
-.cbf-app main { min-width: 0; width: 100%; padding: var(--cbf-space-4); }
+.cbf-app main { min-width: 0; width: 100%; padding: 20px 24px 24px; }
 .page-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .page-heading p { margin-top: 6px; color: var(--cbf-muted); }
 .view { display: grid; gap: var(--cbf-space-4); margin-top: var(--cbf-space-4); }
@@ -74,13 +72,3 @@
 .range-row output { color: var(--cbf-muted); font-variant-numeric: tabular-nums; }
 .action-notice:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; padding: 0; border: 0; }
 .action-notice { position: sticky; bottom: 8px; z-index: 1; margin-top: 12px; }
-
-@media (min-width: 760px) {
-  .is-workspace { display: grid; grid-template-columns: 218px minmax(0, 1fr); }
-  .is-workspace .app-sidebar { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 24px 16px; border: 0; border-right: 1px solid var(--cbf-line); }
-  .is-workspace nav { flex-direction: column; margin-top: 22px; }
-  .is-workspace nav a { padding: 10px 12px; }
-  .is-workspace main { max-width: 1180px; margin-inline: auto; padding: clamp(24px, 4vw, 52px); }
-  .is-workspace .view { gap: var(--cbf-space-5); margin-top: var(--cbf-space-5); }
-  .is-workspace .card { padding: var(--cbf-space-5); }
-}

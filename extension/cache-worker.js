@@ -27,19 +27,16 @@
     return CBFCacheDB.save(entries, data.visitAt, now);
   }
 
-  async function activeAccount(refresh, source, windowId) {
-    const [tab] = Number.isInteger(source)
-      ? [await chrome.tabs.get(source).catch(() => null)]
-      : await chrome.tabs.query({ active: true, currentWindow: true });
+  async function activeAccount(refresh) {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!Number.isInteger(tab?.id)) return null;
-    if (source !== undefined && tab.windowId !== windowId) return null;
     let origin;
     try { origin = new URL(tab.url).origin; } catch { return null; }
     if (origin !== APP) return null;
     const page = await chrome.tabs.sendMessage(tab.id, { type: 'CBF_CACHE_COLLECT', refresh }, { frameId: 0 })
       .catch(() => null);
     const currentTab = await chrome.tabs.get(tab.id);
-    if ((source === undefined && !currentTab.active) || currentTab.url !== tab.url
+    if (!currentTab.active || currentTab.url !== tab.url
         || currentTab.windowId !== tab.windowId || !studentKey(page?.student)) return null;
     const route = pageRoute(tab.url);
     if (route && route.url !== page.url) return null;
@@ -47,13 +44,8 @@
   }
 
   async function handle(message, sender) {
-    const viewUrl = POPUP && sender.id === chrome.runtime.id && sender.url?.split(/[?#]/, 1)[0] === POPUP
-      ? new URL(sender.url) : null;
-    const popup = viewUrl && !viewUrl.search && !sender.tab;
-    const workspace = viewUrl?.searchParams.has('workspace') && sender.frameId === 0 && sender.tab;
-    const extensionView = popup || workspace;
-    const getAccount = refresh => activeAccount(refresh,
-      workspace ? Number(viewUrl.searchParams.get('source') || -1) : undefined, sender.tab?.windowId);
+    const extensionView = POPUP && sender.id === chrome.runtime.id && !sender.tab
+      && sender.url?.split('#', 1)[0] === POPUP;
     if (message.type === 'CBF_CACHE_SAVE') {
       if (sender.origin !== APP || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) return { ok: false };
       const tab = await chrome.tabs.get(sender.tab.id);
@@ -77,7 +69,7 @@
     if (message.type === 'CBF_CACHE_SAVED') {
       let student, route;
       if (extensionView) {
-        const account = await getAccount(false);
+        const account = await activeAccount(false);
         student = account?.student;
       } else if (sender.origin === APP && sender.frameId === 0 && Number.isInteger(sender.tab?.id)) {
         const tab = await chrome.tabs.get(sender.tab.id);
@@ -119,7 +111,7 @@
       return { ok: true };
     }
     const refresh = message.type === 'CBF_CACHE_REFRESH';
-    const account = await getAccount(refresh);
+    const account = await activeAccount(refresh);
     if (!account) return { ok: false, error: 'Open a signed-in Crowdmark student tab to access saved data.' };
     if (refresh && (!account.route || account.data?.student !== account.student
         || !await save(account.data, account.route))) {

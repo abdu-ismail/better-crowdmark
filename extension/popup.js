@@ -10,9 +10,6 @@ const notice = $('#cache-notice');
 const refreshButton = $('#cache-refresh');
 const searchForm = $('#cache-search');
 const searchResults = $('#cache-results');
-const params = new URLSearchParams(location.search);
-const workspace = params.has('workspace');
-const sourceId = Number(params.get('source') || -1);
 const appOrigin = 'https://app.crowdmark.com';
 const sections = {
   dashboard: ['Dashboard', 'An overview of your saved Crowdmark activity.'],
@@ -401,33 +398,11 @@ searchForm.onsubmit = async event => {
   notify(result.matches.length + (result.matches.length === 1 ? ' assessment found.' : ' assessments found.'));
 };
 
-document.body.classList.toggle('is-workspace', workspace);
-const workspaceLink = $('#workspace-link');
-workspaceLink.hidden = workspace;
-if (!workspace) {
-  workspaceLink.onclick = async event => {
-    event.preventDefault();
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-    const url = new URL(chrome.runtime.getURL('popup.html'));
-    url.searchParams.set('workspace', '');
-    if (tab?.url?.startsWith(appOrigin + '/')) url.searchParams.set('source', tab.id);
-    url.hash = location.hash || 'dashboard';
-    await chrome.tabs.create({ url: url.href }).catch(() => notify('Could not open the full dashboard.', 'error'));
-  };
-} else {
-  const recheck = () => {
-    if (document.visibilityState === 'visible') loadData('CBF_CACHE_STATUS', true);
-  };
-  window.addEventListener('focus', recheck);
-  chrome.runtime.onMessage.addListener((message, sender) => {
-    if (sender.id === chrome.runtime.id && !sender.tab
-        && message?.type === 'CBF_CACHE_UPDATED' && message.tabId === sourceId) recheck();
-  });
-  chrome.tabs.onRemoved.addListener(id => { if (id === sourceId) recheck(); });
-  chrome.tabs.onUpdated.addListener((id, change) => {
-    if (id === sourceId && (change.url || change.status === 'complete')) recheck();
-  });
-}
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.id === chrome.runtime.id && !sender.tab && message?.type === 'CBF_CACHE_UPDATED') {
+    loadData();
+  }
+});
 window.addEventListener('hashchange', () => {
   notify('');
   selectSection(true);

@@ -59,7 +59,7 @@
   }
   const launcher = button('Feedback', () => setPanel(panel.hidden, true));
   launcher.id = 'cbf-launcher';
-  launcher.className = 'cbf-ui cbf-button cbf-primary';
+  launcher.className = 'cbf-button';
   launcher.hidden = true;
   launcher.setAttribute('aria-controls', 'cbf-panel');
   launcher.setAttribute('aria-expanded', 'false');
@@ -147,6 +147,56 @@
   assessmentTools.append(toolLabel, launcher);
   document.body.append(panel, notice);
 
+  const sidebarSettings = el('details');
+  sidebarSettings.id = 'cbf-sidebar-settings';
+  const sidebarTrigger = el('summary', 'BetterCrowdmark');
+  sidebarTrigger.setAttribute('aria-label', 'BetterCrowdmark settings');
+  const sidebarForm = el('div', '', 'cbf-sidebar-settings-form');
+  const sidebarStatus = el('p');
+  sidebarStatus.setAttribute('role', 'status');
+  const sidebarControls = new Map();
+  for (const [key, title] of [
+    ['panel', 'Feedback panel'], ['sideCards', 'Side annotation cards'],
+    ['checklists', 'Correction checklists'], ['pdf', 'Assignment PDF downloads'],
+    ['bulk', 'Bulk PDF downloads'], ['bookmarks', 'Assignment bookmarks']
+  ]) {
+    const label = el('label');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.checked = settings[key];
+    input.addEventListener('change', async () => {
+      input.disabled = true;
+      const result = await localMessage({ type: 'CBF_CACHE_PREF', key, value: input.checked });
+      input.disabled = false;
+      if (!result?.ok) input.checked = settings[key];
+      sidebarStatus.textContent = result?.ok ? 'Setting saved.' : 'Could not save the setting.';
+    });
+    sidebarControls.set(key, input);
+    label.append(input, document.createTextNode(title));
+    sidebarForm.append(label);
+  }
+  sidebarForm.append(sidebarStatus);
+  sidebarSettings.append(sidebarTrigger, sidebarForm);
+  sidebarSettings.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sidebarSettings.open) return;
+    sidebarSettings.open = false;
+    sidebarTrigger.focus();
+    event.preventDefault();
+  });
+  document.addEventListener('click', event => {
+    if (sidebarSettings.open && !sidebarSettings.contains(event.target)) sidebarSettings.open = false;
+  });
+
+  function installSidebarSettings() {
+    const help = $('.student-sidenav > .student-sidenav__help-link');
+    if (!help) {
+      sidebarSettings.remove();
+      return;
+    }
+    if (help.nextElementSibling !== sidebarSettings) help.after(sidebarSettings);
+    for (const [key, input] of sidebarControls) input.checked = settings[key];
+  }
+
   function applyMode() {
     document.body.classList.toggle('cbf-side-on', sideOn);
     toggle.setAttribute('aria-pressed', String(sideOn));
@@ -204,6 +254,7 @@
     installExport(nativeToolbar);
     installBookmark(nativeToolbar);
     installBulk();
+    installSidebarSettings();
     if (location.href !== currentURL) {
       currentURL = location.href;
       signature = '';
@@ -422,12 +473,13 @@
       old?.remove();
       return;
     }
-    if (old) return;
+    const heading = $('main h1, [role=main] h1');
+    if (!heading || old) return;
     const control = button('Bulk download PDFs', openBulk);
     control.id = 'cbf-bulk';
     control.className = 'cbf-ui cbf-button';
     control.setAttribute('aria-haspopup', 'dialog');
-    document.body.append(control);
+    heading.after(control);
   }
 
   function openBulk() {
@@ -630,11 +682,11 @@
     refresh();
     CBFCachePage.sync(snapshot);
   },{
-    contextKey: CBFCachePage.identity,
+    contextKey: () => [CBFCachePage.identity(), $('.student-sidenav__help-link')?.nextElementSibling !== sidebarSettings],
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
-      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
+      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,#cbf-sidebar-settings,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
     }
   });
 })();
