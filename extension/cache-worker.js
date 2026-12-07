@@ -118,7 +118,7 @@
     }
     const refresh = message.type === 'CBF_CACHE_REFRESH';
     const account = await getAccount(refresh);
-    if (!account) return { ok: false, error: 'Open a Crowdmark page with your signed-in account email visible.' };
+    if (!account) return { ok: false, error: 'Open a signed-in Crowdmark student tab to access saved data.' };
     if (refresh && (!account.route || account.data?.student !== account.student
         || !await save(account.data, account.route))) {
       return { ok: false, error: 'Open a loaded Crowdmark course or assessment and try again.' };

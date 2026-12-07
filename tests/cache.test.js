@@ -160,3 +160,44 @@ test('workspace reads cached data only through a same-window Crowdmark source ta
   source.url = 'https://example.com/';
   assert.equal((await read(workspace)).ok, false);
 });
+
+test('native Crowdmark avatar scopes sync without an email and rejects an in-page account switch', async () => {
+  const url = 'https://app.crowdmark.com/student/courses/test-course';
+  const hash = 'ab'.repeat(16);
+  const avatar = (src, visible = true) => ({
+    getClientRects: () => visible ? [{}] : [],
+    closest: () => null,
+    getAttribute: name => name === 'src' ? src : null
+  });
+  let avatars = [
+    avatar('https://www.gravatar.com/avatar.php/' + hash + '?d=identicon'),
+    avatar('https://www.gravatar.com/avatar.php/' + 'cd'.repeat(16), false),
+    avatar('https://example.org/avatar.php/' + 'ef'.repeat(16))
+  ];
+  const messages = [];
+  const context = vm.createContext({
+    location: { href: url },
+    document: { querySelectorAll: selector => selector.startsWith('.account-menu') ? avatars : [] },
+    getComputedStyle: () => ({ visibility: 'visible' }),
+    CBFExtract: { route: () => ({ type: 'course', url, id: 'test-course' }) },
+    CBFCacheModel: { ...model, digest: async input => require('node:crypto').createHash('sha256').update(input).digest('hex') },
+    chrome: { runtime: { onMessage: { addListener() {} }, sendMessage: async message => messages.push(message) } }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-page.js'), 'utf8'), context);
+  const page = context.CBFCachePage;
+  const scope = await page.account();
+  assert.match(scope, /^[a-f0-9]{64}$/);
+  const snapshot = { schemaVersion: 1, url, course: { id: 'test-course' }, assessments: [], assessment: null };
+  page.sync(snapshot);
+  await new Promise(setImmediate);
+  assert.equal(messages[0].data.student, scope);
+  assert.doesNotMatch(JSON.stringify(messages), new RegExp(hash));
+
+  avatars = [];
+  assert.equal(await page.account(), null);
+  avatars = [avatar('https://www.gravatar.com/avatar.php/' + 'cd'.repeat(16))];
+  assert.equal(await page.account(), null);
+  page.sync(snapshot);
+  await new Promise(setImmediate);
+  assert.equal(messages.length, 1);
+});

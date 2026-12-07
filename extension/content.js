@@ -45,7 +45,7 @@
     }
     if (Object.keys(changes).some(key => key.startsWith('saved:'))) loadSaved();
   });
-  const extractedPages=()=>CBFExtract.collectPages(document,location.href);
+  const extractedPages=()=>assessment() ? CBFExtract.collectPages(document,location.href) : [];
   const pages=()=>extractedPages().map(item=>item._page);
   function collect(){
     return extractedPages().map(item=>({
@@ -164,7 +164,7 @@
         const result = await savedAction('correction', { hash: key.split('|').at(-1), checked: input.checked });
         if (!result?.ok) {
           input.checked = !!corrections[key];
-          notify('Show your Crowdmark account email to save corrections.', 'error');
+          notify('Open a signed-in Crowdmark assessment to save corrections.', 'error');
         }
       });
     }
@@ -384,7 +384,7 @@
         await loadSaved();
         if (assessment() === url) notify(bookmarks[url] ? 'Assignment bookmarked.' : 'Bookmark removed.', 'success');
       } else {
-        notify('Show your Crowdmark account email to save bookmarks.', 'error');
+        notify('Open a signed-in Crowdmark assessment to save bookmarks.', 'error');
       }
     });
     control.id = 'cbf-bookmark';

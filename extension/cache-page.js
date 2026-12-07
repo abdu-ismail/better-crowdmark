@@ -2,7 +2,26 @@
 (function (root) {
   'use strict';
 
-  function visibleIdentity(doc) {
+  function isVisible(node) {
+    return node.getClientRects().length > 0 && !node.closest('[hidden], [aria-hidden="true"]')
+      && getComputedStyle(node).visibility === 'visible';
+  }
+
+  function visibleAvatars(doc) {
+    const hashes = new Set();
+    // Crowdmark's signed-in account control has a Gravatar even when it shows only a name.
+    // Use the rendered URL locally without fetching the image or storing the raw identifier.
+    for (const node of doc.querySelectorAll('.account-menu__trigger img[alt="My user icon"]')) {
+      if (!isVisible(node)) continue;
+      const match = node.getAttribute('src')?.match(
+        /^https:\/\/www\.gravatar\.com\/avatar\.php\/([a-f0-9]{32}|[a-f0-9]{64})(?:\?[^#]*)?$/i
+      );
+      if (match) hashes.add(match[1].toLowerCase());
+    }
+    return hashes;
+  }
+
+  function visibleEmail(doc) {
     // Use only a current-account control. Never search assessment content for email addresses.
     const candidates = doc.querySelectorAll(
       'header [data-current-user-email], nav [data-current-user-email], ' +
@@ -13,8 +32,7 @@
     );
     const emails = new Set();
     for (const node of candidates) {
-      if (!node.getClientRects().length || node.closest('[hidden], [aria-hidden="true"]')
-          || getComputedStyle(node).visibility !== 'visible') continue;
+      if (!isVisible(node)) continue;
       const values = [node.innerText, node.getAttribute('aria-label')]
         .map(value => (value || '').trim().replace(/^signed in as\s+/i, '').toLowerCase())
         .filter(value => value.length <= 254 && /^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(value));
@@ -26,7 +44,10 @@
   let documentAccount = null;
   let accountChanged = false;
   function identity(doc = root.document) {
-    const current = visibleIdentity(doc);
+    const avatars = visibleAvatars(doc);
+    const current = avatars.size
+      ? (avatars.size === 1 ? 'avatar:' + [...avatars][0] : null)
+      : visibleEmail(doc);
     if (current && documentAccount && current !== documentAccount) accountChanged = true;
     if (current && !documentAccount) documentAccount = current;
     // Account changes can arrive before the assessment DOM is replaced. Require a fresh document.
@@ -46,19 +67,19 @@
 
   async function capture(snapshot, manual = false) {
     const current = visit();
-    const email = identity();
-    if (!email || !['course', 'assessment'].includes(current.route.type)) return null;
+    const accountId = identity();
+    if (!accountId || !['course', 'assessment'].includes(current.route.type)) return null;
     const capturedAt = Date.now();
     const data = snapshot || CBFExtract.extract(document, location.href);
     if (data.url !== current.route.url) return null;
-    const student = await CBFCacheModel.digest('better-crowdmark-account:' + email);
+    const student = await CBFCacheModel.digest('better-crowdmark-account:' + accountId);
     const assessment = data.assessment;
     if (assessment && !assessment.submissionPages.length && !assessment.score
         && assessment.status === 'unknown' && assessment.name === current.route.id) return null;
     const feedback = assessment?.feedback.map(comment => comment.text.slice(0, 1500)).slice(0, 100).join(' ');
     const feedbackKeys = await Promise.all(CBFCacheModel.terms(feedback)
       .map(term => CBFCacheModel.digest(student + ':' + term)));
-    if (identity() !== email || visit().route.url !== current.route.url) return null;
+    if (identity() !== accountId || visit().route.url !== current.route.url) return null;
     // Whitelist even before messaging. Images, annotation coordinates and comment bodies stay here.
     const pickAssessment = item => ({
       id: item.id, name: item.name, score: item.score, status: item.status, dueAt: item.dueAt,
@@ -77,10 +98,10 @@
   }
 
   async function account() {
-    const email = identity();
-    if (!email) return null;
-    const scope = await CBFCacheModel.digest('better-crowdmark-account:' + email);
-    return identity() === email ? scope : null;
+    const accountId = identity();
+    if (!accountId) return null;
+    const scope = await CBFCacheModel.digest('better-crowdmark-account:' + accountId);
+    return identity() === accountId ? scope : null;
   }
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {

@@ -32,7 +32,7 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 
 ## Local data
 
-- [ ] Open a course and an assessment with a visible signed-in account email. Confirm automatic synchronization and a timestamp in the popup.
+- [ ] Open a course and an assessment with the native Crowdmark account avatar visible and its menu closed. Confirm automatic synchronization and a timestamp in the popup.
 - [ ] Refresh the current assessment twice with identical marks. Confirm one history entry per question.
 - [ ] Search a feedback keyword. Confirm the matching assessment opens and the cache contains no image URLs or feedback bodies.
 - [ ] Switch accounts and inspect the same assessment URL. Confirm the prior account’s history, bookmarks and corrections are unavailable to the new account.
@@ -45,4 +45,4 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Bookmark an assessment and address a comment. Confirm it appears under Saved assignments and Study Tools, then remove its bookmark from the dashboard.
 - [ ] Test loading, empty search, and failed sync states. Close the source Crowdmark tab and confirm the dashboard clears account-scoped data from view.
 - [ ] At narrow and wide widths, confirm tables scroll within their cards, controls fit, and original bubbles restore the native assessment layout.
-- [ ] Tab through the assessment controls. Confirm focus returns after closing feedback, the PDF disclosure, and the bulk dialog with Escape. Verify native Print still works.
+- [ ] Tab through the assessment controls. Confirm focus returns after closing feedback, the PDF disclosure, and the bulk dialog with Escape. Verify native Print still works and assessment feedback controls stay hidden on course pages.
