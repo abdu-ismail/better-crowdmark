@@ -10,7 +10,8 @@ Read `README.md`, `ROADMAP.md`, and `docs/TESTING.md` before making changes that
 
 - `extension/manifest.json`: Manifest V3 entry point, permissions, content scripts, popup, and service worker declaration.
 - `extension/content.js`: current Crowdmark-page integration and UI. It is large; split responsibilities incrementally only when behavior is covered by tests.
-- `extension/common.js`: shared route, URL, image, naming, retry, and identifier helpers.
+- `extension/extraction.js`: centralized, read-only extraction and normalization for student-visible Crowdmark course and assessment data.
+- `extension/common.js`: shared URL, image validation, naming, retry, and identifier helpers.
 - `extension/background.js`: privileged message handling, image retrieval, and bulk-download tab lifecycle.
 - `extension/pdf.js`, `extension/zip.js`: local PDF and ZIP encoders.
 - `extension/popup.*`: settings and saved-assignment UI.
@@ -31,9 +32,10 @@ Read `README.md`, `ROADMAP.md`, and `docs/TESTING.md` before making changes that
 ## Crowdmark DOM and data handling
 
 - Crowdmark's rendered UI is the current source for courses, assessment links, submitted page images, questions, comments, and supported annotations. No stable official data API is assumed.
-- Treat class names, alt text, and toolbar structure as unstable selectors. Centralize new selectors in a Crowdmark DOM adapter as Phase 2 work in `ROADMAP.md`; do not scatter additional selectors across modules.
+- Treat class names, alt text, and toolbar structure as unstable selectors. Use `CBFExtract` in `extension/extraction.js` for student-visible data; add new selectors there with fixture coverage rather than scattering them across modules.
 - Do not infer grades from comments or SVG marks. Extract a grade only from a clearly identified visible grade field and document its meaning.
-- Handle missing, hidden, delayed, and malformed DOM elements without breaking Crowdmark's own interface. Never modify grades, submissions, or assessment data.
+- Handle missing, hidden, delayed, and malformed DOM elements without breaking Crowdmark's own interface. Extract only visible information available in the current authenticated page; never query undocumented endpoints, inspect credentials, access hidden application state, or modify grades/submissions.
+- Keep normalized values in memory unless a separate user-facing feature has an explicit storage need. Strip image URL query strings/fragments from extraction output and never log student work.
 - Treat all Crowdmark page text, URLs, image bytes, and stored values as untrusted input. Normalize and validate at the boundary.
 
 ## Security and privacy requirements
