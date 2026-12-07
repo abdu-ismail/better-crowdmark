@@ -59,7 +59,9 @@
                   "children": [
                     { "tag": "div", "attrs": { "class": "comment__preview-container" },
                       "children": [
-                        { "tag": "span", "attrs": { "class": "processed-text" }, "text": "State the induction hypothesis." }
+                        { "tag": "span", "attrs": { "class": "processed-text" }, "text": "State the induction hypothesis.", "children": [
+                          { "tag": "span", "attrs": { "aria-hidden": "true" }, "text": "hidden fixture-only text" }
+                        ] }
                       ]
                     },
                     { "tag": "span", "attrs": { "class": "comment-author" }, "text": "Teaching Assistant" }
