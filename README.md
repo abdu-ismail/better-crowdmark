@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="extension/manifest.json"><img alt="Extension version 1.2.2" src="https://img.shields.io/badge/version-1.2.2-4338ca"></a>
+  <a href="extension/manifest.json"><img alt="Extension version 1.2.3" src="https://img.shields.io/badge/version-1.2.3-4338ca"></a>
   <a href="LICENSE"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-64748b"></a>
 </p>
 
@@ -63,7 +63,7 @@ No build step or dependency installation is required.
 
 **Save assignments.** Use **Bookmark** in the assessment toolbar; revisit saved assignments from the extension popup.
 
-**Download multiple PDFs.** On a course page, choose **Bulk download PDFs**, select assessments and an export mode, then download the ZIP. Keep the course tab open during export. The extension opens temporary inactive assessment tabs and skips pages that cannot be exported. ZIPs contain the successful PDFs and, when needed, an export report. Large exports are limited to 20 MB per PDF and 200 MB per batch.
+**Download multiple PDFs.** On a course page, choose **Bulk download PDFs**, select assessments and an export mode, then download the ZIP. Keep the course tab open during export. The extension automatically opens a single visible worker tab, navigates through selected assessments and returns to the course tab when finished. Avoid switching or dragging tabs during export. Unavailable pages are skipped. ZIPs contain the successful PDFs and, when needed, an export report. Large exports are limited to 20 MB per PDF and 200 MB per batch.
 
 **Customize.** Click the BetterCrowdmark browser toolbar icon to enable or disable features and adjust annotation width and font size.
 

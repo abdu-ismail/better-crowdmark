@@ -149,12 +149,17 @@
     });
     g.drawImage(canvas,0,extra);return out;
   }
-  async function createPDF(feedback,onProgress=()=>{}){
+  async function createPDF(feedback,onProgress=()=>{},bulk=false){
     const data=collect();if(!data.length)throw Error('No submission pages found.');
     if(feedback&&data.every(p=>!p.comments.length)&&cached.some(p=>p.comments.length))throw Error('Enable Crowdmark feedback before exporting annotations.');
     const pdfPages=[];
     for(let i=0;i<data.length;i++){
-      onProgress(i+1,data.length);const c=await renderPage(data[i],feedback);
+      onProgress(i+1,data.length);
+      if(bulk){
+        data[i].page.scrollIntoView({block:'center',behavior:'instant'});
+        await new Promise(r=>setTimeout(r,350));
+      }
+      const c=await renderPage(data[i],feedback);
       const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));
       if(!blob)throw Error('Page image encoding failed');pdfPages.push({width:c.width,height:c.height,jpeg:new Uint8Array(await blob.arrayBuffer())});
     }return CBFPDF.buildPDF(pdfPages);
@@ -167,8 +172,8 @@
   }
   chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if(message?.type!=='CBF_BULK_RENDER'||sender.id!==chrome.runtime.id)return;
-    if(!assessment()||!$('.score-view__actions button:has(.feather-printer)')||!pages().length){respond({pending:true});return;}
-    (async()=>{try{const pdf=await createPDF(!!message.feedback);if(pdf.size>20e6)throw Error('PDF exceeds the bulk export size limit');const data=new Uint8Array(await pdf.arrayBuffer());let raw='';for(let i=0;i<data.length;i+=16384)raw+=String.fromCharCode(...data.subarray(i,i+16384));respond({data:btoa(raw)});}catch(e){respond({error:e.message});}})();return true;
+    if(document.visibilityState!=='visible'||assessment()!==message.url||!$('.score-view__actions button:has(.feather-printer)')||!pages().length){respond({pending:true});return;}
+    (async()=>{try{const pdf=await createPDF(!!message.feedback,()=>{},true);if(pdf.size>20e6)throw Error('PDF exceeds the bulk export size limit');const data=new Uint8Array(await pdf.arrayBuffer());let raw='';for(let i=0;i<data.length;i+=16384)raw+=String.fromCharCode(...data.subarray(i,i+16384));respond({data:btoa(raw)});}catch(e){respond({error:e.message});}})();return true;
   });
   function updateBookmark(){const b=$('#cbf-bookmark');if(b){const saved=!!bookmarks[assessment()];const label=saved?'★ Bookmarked':'☆ Bookmark';if(b.textContent!==label)b.textContent=label;b.setAttribute('aria-pressed',String(saved));}}
   function installBookmark(){
@@ -185,14 +190,15 @@
   }
   function openBulk(){
     if($('#cbf-bulk-dialog'))return;
-    const dialog=el('dialog');dialog.id='cbf-bulk-dialog';dialog.append(el('h2','Download course assignments'),el('p','Select assessments. Only returned pages that Crowdmark can display will be exported; unavailable items are reported.'));
+    const dialog=el('dialog');dialog.id='cbf-bulk-dialog';dialog.append(el('h2','Download course assignments'),el('p','Select assessments. A single visible export tab will open and automatically cycle through your selections. Keep the course tab open and avoid moving or switching tabs until export finishes.'));
     const mode=el('select');for(const [v,t] of [['clean','Without feedback'],['feedback','With feedback']]){const o=el('option',t);o.value=v;mode.append(o);}dialog.append(mode);
     const list=el('div','','cbf-bulk-list'), rows=courseLinks().map(item=>{const label=el('label'),input=el('input');input.type='checkbox';input.checked=true;label.append(input,document.createTextNode(' '+item.name));list.append(label);return{...item,input};});
     dialog.append(list);const status=el('p');status.setAttribute('role','status');let cancelled=false,running=false;
     const close=button('Cancel',()=>{cancelled=true;if(!running)dialog.close();});const start=button('Download ZIP',async()=>{
       const selected=CBFCommon.uniqueNames(rows.filter(r=>r.input.checked));if(!selected.length){status.textContent='Select at least one assessment.';return;}
       running=true;start.disabled=true;mode.disabled=true;rows.forEach(r=>r.input.disabled=true);const files=[],failures=[];let bytes=0;
-      for(let i=0;i<selected.length&&!cancelled;i++){const item=selected[i];status.textContent='Exporting '+(i+1)+' of '+selected.length+': '+item.name;try{const result=await chrome.runtime.sendMessage({type:'CBF_BULK_ONE',courseURL:location.href,url:item.url,feedback:mode.value==='feedback'});if(!result?.data)throw Error(result?.error||'No returned pages');const data=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));if(bytes+data.length>200e6)throw Error('ZIP memory limit reached');bytes+=data.length;files.push({name:item.name+'.pdf',data});}catch(e){failures.push(item.name+': '+e.message);}}
+      const courseURL=location.href;
+      try{for(let i=0;i<selected.length&&!cancelled;i++){const item=selected[i];status.textContent='Exporting '+(i+1)+' of '+selected.length+': '+item.name;try{const result=await chrome.runtime.sendMessage({type:'CBF_BULK_ONE',courseURL,url:item.url,feedback:mode.value==='feedback'});if(!result?.data)throw Error(result?.error||'No returned pages');const data=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));if(bytes+data.length>200e6)throw Error('ZIP memory limit reached');bytes+=data.length;files.push({name:item.name+'.pdf',data});}catch(e){failures.push(item.name+': '+e.message);}}}finally{try{await chrome.runtime.sendMessage({type:'CBF_BULK_FINISH',courseURL});}catch{}}
       if(cancelled)failures.push('Cancelled: remaining assessments not processed.');
       if(failures.length)files.push({name:'export-report.txt',data:new TextEncoder().encode(failures.join('\n'))});
       if(files.some(f=>f.name.endsWith('.pdf')))saveBlob(CBFZip.zip(files),CBFCommon.safeName(location.pathname.split('/').pop())+'-assignments.zip');

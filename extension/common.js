@@ -24,8 +24,17 @@
     if(bytes[0]===71&&bytes[1]===73&&bytes[2]===70)return 'image/gif';
     return null;
   }
+  async function retryTabEdit(operation,wait,attempts=8){
+    for(let i=0;;i++){
+      try{return await operation();}
+      catch(e){
+        if(i+1>=attempts||!/tabs cannot be edited|dragging a tab|tab strip is not editable/i.test(e?.message||String(e)))throw e;
+        await wait(Math.min(2000,250*2**i));
+      }
+    }
+  }
   function safeName(s){return String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().slice(0,100)||'assignment';}
   function uniqueNames(items){const seen=new Set();return items.map(item=>{const base=safeName(item.name);let name=base,i=2;while(seen.has(name.toLowerCase()))name=base+' ('+i+++')';seen.add(name.toLowerCase());return {...item,name};});}
   function commentKey(url,p,c,index){const value=JSON.stringify([url,p.question,p.number,c.text,index]);let hash=2166136261;for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return url+'|'+(hash>>>0).toString(16);}
-  root.CBFCommon={defaults,assessmentURL,courseURL,bulkTarget,assetURL,rasterMime,safeName,uniqueNames,commentKey};
+  root.CBFCommon={defaults,assessmentURL,courseURL,bulkTarget,assetURL,rasterMime,retryTabEdit,safeName,uniqueNames,commentKey};
 })(globalThis);

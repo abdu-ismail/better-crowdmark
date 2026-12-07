@@ -32,3 +32,9 @@ test('image download checks raster signatures independently of content type',()=
  assert.equal(CBFCommon.rasterMime(Uint8Array.of(137,80,78,71)),'image/png');
  assert.equal(CBFCommon.rasterMime(new TextEncoder().encode('<html>')) ,null);
 });
+
+test('retries transient Chromium tab editing locks, not unrelated failures',async()=>{
+ let calls=0;const waits=[];const result=await CBFCommon.retryTabEdit(async()=>{if(++calls<3)throw Error('Tabs cannot be edited right now (user may be dragging a tab).');return 42;},async ms=>waits.push(ms));
+ assert.equal(result,42);assert.deepEqual(waits,[250,500]);
+ await assert.rejects(CBFCommon.retryTabEdit(async()=>{throw Error('Permission denied');},async()=>{throw Error('unexpected retry');}),/Permission denied/);
+});
