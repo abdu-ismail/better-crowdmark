@@ -169,6 +169,17 @@
     const label = text(node);
     return label && label.length < 300 ? label : fallback;
   }
+  function feedbackText(node) {
+    let clone;
+    try { clone = node?.cloneNode?.(true); } catch { clone = null; }
+    if (!clone) return text(node);
+    for (const math of safeQuery(clone, '.MathJax')) {
+      const accessible = first(math, ['.MJX_Assistive_MathML']);
+      if (accessible && root.document?.createTextNode) math.replaceWith(root.document.createTextNode(text(accessible)));
+    }
+    for (const hidden of safeQuery(clone, 'script, style, .MathJax_Preview, mjx-assistive-mml')) hidden.remove?.();
+    return text(clone);
+  }
   function feedbackFor(page, questionId, question, pageNumber) {
     return safeQuery(page, '[data-testid*="comment" i], .cm-comment, [class*="comment" i][role="article"]')
       .filter(visible).map((node, index) => {
@@ -185,16 +196,15 @@
         const roleText = (author || '').toLowerCase();
         const role = /\bta\b|teaching assistant/.test(roleText) ? 'ta'
           : /instructor|professor|teacher/.test(roleText) ? 'instructor' : 'unknown';
-        const rawText = text(content);
+        const rawText = feedbackText(content);
         return {
           id: idFrom(node, ['data-comment-id', 'data-id', 'id']) || null,
-          questionId,
-          question,
-          pageNumber,
+          questionId, question, pageNumber,
           text: rawText.slice(0, 10000),
           author: author ? clean(author).slice(0, 160) : null,
           authorRole: role,
-          rubric: null,
+          x: parseFloat(node.style?.left) || 0,
+          y: parseFloat(node.style?.top) || 0,
           source: 'rendered-ui',
           _element: node,
           _index: index
