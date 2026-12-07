@@ -37,3 +37,12 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Search a feedback keyword. Confirm the matching assessment opens and the cache contains no image URLs or feedback bodies.
 - [ ] Switch accounts and inspect the same assessment URL. Confirm the prior account’s history, bookmarks and corrections are unavailable to the new account.
 - [ ] Clear all BetterCrowdmark data while course tabs are open. Confirm old visits cannot repopulate the cache and manual refresh works afterwards.
+
+## Dashboard and accessibility
+
+- [ ] Open the full dashboard from a signed-in Crowdmark course tab. Check all seven sections, use the browser Back button, and confirm the active section and focus follow navigation.
+- [ ] Follow a course's saved-assignment link, filter by course and assignment name, and confirm Analytics uses only cached scores with explicit point totals.
+- [ ] Bookmark an assessment and address a comment. Confirm it appears under Saved assignments and Study Tools, then remove its bookmark from the dashboard.
+- [ ] Test loading, empty search, and failed sync states. Close the source Crowdmark tab and confirm the dashboard clears account-scoped data from view.
+- [ ] At narrow and wide widths, confirm tables scroll within their cards, controls fit, and original bubbles restore the native assessment layout.
+- [ ] Tab through the assessment controls. Confirm focus returns after closing feedback, the PDF disclosure, and the bulk dialog with Escape. Verify native Print still works.

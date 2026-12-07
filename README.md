@@ -28,6 +28,7 @@ BetterCrowdmark is an independent browser extension for students reviewing retur
 | Feature | What it does |
 | --- | --- |
 | Feedback dashboard | Collects comments by question and page, with a comment count, a copy-all option and links to the corresponding submission pages. |
+| Student dashboard | Browse cached courses and assignments, review scores, search feedback and revisit correction checklists. |
 | Readable annotations | Displays comments in stacked cards beside the work on wide screens and beneath it on smaller screens. Switch back to the original bubbles whenever needed. |
 | Clean PDF export | Downloads the submitted page images in order, without feedback or website navigation. |
 | Annotated PDF export | Adds readable feedback above the relevant pages, numbered comment markers and supported SVG grading marks. |
@@ -65,15 +66,15 @@ No build step or dependency installation is required.
 
 **Download multiple PDFs.** On a course page, choose **Bulk download PDFs**, select assessments and an export mode, then download the ZIP. Keep the course tab open during export. The extension automatically opens a single visible worker tab, navigates through selected assessments and returns to the course tab when finished. Avoid switching or dragging tabs during export. Unavailable pages are skipped. ZIPs contain the successful PDFs and, when needed, an export report. Large exports are limited to 20 MB per PDF and 200 MB per batch.
 
-**Customize.** Click the BetterCrowdmark browser toolbar icon to enable or disable features and adjust annotation width and font size.
+**Customize.** Click the BetterCrowdmark browser toolbar icon and select **Settings** to enable or disable features and adjust annotation width and font size.
 
 Downloads are reconstructed from the page images available in Crowdmark, not the original uploaded PDF file. Annotated exports may have taller pages. Compatibility with every assessment format has not been verified; if an image link expires, refresh the assessment.
 
 ## Local data
 
-Open the BetterCrowdmark popup on a Crowdmark student page to see the last synchronization time, refresh the current page, view its question grade history, or search feedback keywords across cached assessments. Synchronization also runs when supported course and assessment pages render. If the popup asks for your account email, open Crowdmark’s account menu and try again while the email is visible. Layouts without a recognizable account control skip synchronization and access to saved student data. Reload the Crowdmark page after switching accounts.
+Open BetterCrowdmark from a Crowdmark student tab. Select **Open full dashboard** for a separate tab with more room to browse, and keep the original Crowdmark tab open. **Sync current page** refreshes the local view from that tab. Synchronization also runs when supported course and assessment pages render. If prompted, show your signed-in email in Crowdmark's account menu and sync again. Layouts without a recognizable account control skip synchronization and access to saved student data. Reload the Crowdmark page after switching accounts.
 
-Cached records expire after 120 days and are limited to 600 entries across accounts. Each question retains up to eight observed grade changes. This history starts when BetterCrowdmark first sees the grade. Feedback search returns assessment links for indexed keyword matches. Use **Clear all BetterCrowdmark data** to remove the cache, bookmarks, corrections, and preferences for all students in this browser profile. Legacy bookmarks and corrections had no account identifier and are not assigned to a student automatically. Clear all also removes that legacy data.
+Cached records expire after 120 days and are limited to 600 entries across accounts. Analytics reports earned points divided by available points from cached scores. Crowdmark may apply different course weights. Each question retains up to eight observed grade changes. This history starts when BetterCrowdmark first sees the grade. Feedback search returns assessment links for indexed keyword matches. Use **Settings → Clear local data** to remove the cache, bookmarks, corrections, and preferences for all students in this browser profile. Legacy bookmarks and corrections had no account identifier and are not assigned to a student automatically. Clearing local data also removes that legacy data.
 
 ## Privacy
 

@@ -95,7 +95,7 @@ test('worker serializes clear and rejects automatic writes from an older visit',
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
   const send = (message, sender) => new Promise(resolve => listener(message, sender, resolve));
-  const popup = { url: extensionUrl, id: 'fixture' };
+  const popup = { url: extensionUrl + '#settings', id: 'fixture' };
   const page = { origin: 'https://app.crowdmark.com', frameId: 0, tab: { id: 3 } };
   const message = {
     type: 'CBF_CACHE_SAVE',
@@ -112,4 +112,51 @@ test('worker serializes clear and rejects automatic writes from an older visit',
   assert.equal((await send(message, { ...page, frameId: 1 })).ok, false);
   assert.equal((await send(message, page)).ok, true);
   assert.equal(events.at(-1), 'saved');
+});
+
+test('workspace reads cached data only through a same-window Crowdmark source tab', async () => {
+  let listener;
+  const popupUrl = 'chrome-extension://fixture/popup.html';
+  const sourceUrl = 'https://app.crowdmark.com/student/courses/course-1';
+  const source = { id: 4, url: sourceUrl, windowId: 7, active: false };
+  const assessmentUrl = 'https://app.crowdmark.com/student/assessments/quiz-1';
+  require('../extension/common.js');
+  const context = vm.createContext({
+    URL, CBFCommon: globalThis.CBFCommon, CBFCacheModel: model,
+    CBFCacheDB: { status: async (scope, keys, now, assessmentId, overview) => {
+      assert.equal(scope, student);
+      assert.equal(keys.length, 0);
+      assert.equal(assessmentId, null);
+      assert.equal(overview, true);
+      return { overview: [{ id: 'course-1', kind: 'course', name: 'Practice course' }] };
+    } },
+    chrome: {
+      runtime: { id: 'fixture', getURL: () => popupUrl, onMessage: { addListener: fn => { listener = fn; } } },
+      storage: { local: { get: async key => ({ [key]: {
+        bookmarks: { [assessmentUrl]: 'Practice quiz' },
+        corrections: { [assessmentUrl + '|a123']: true }
+      } }) } },
+      tabs: {
+        get: async id => id === source.id ? source : Promise.reject(new Error('Tab missing')),
+        sendMessage: async id => {
+          assert.equal(id, source.id);
+          return { url: sourceUrl, student };
+        }
+      }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const workspace = { id: 'fixture', frameId: 0, url: popupUrl + '?workspace=&source=4', tab: { id: 6, windowId: 7 } };
+  const read = sender => new Promise(resolve => listener({ type: 'CBF_CACHE_STATUS', overview: true }, sender, resolve));
+  const result = await read(workspace);
+  assert.equal(result.ok, true);
+  assert.equal(result.overview[0].name, 'Practice course');
+  assert.equal(result.bookmarks[assessmentUrl], 'Practice quiz');
+  assert.equal(result.correctionCounts[assessmentUrl], 1);
+  assert.equal((await read({ ...workspace, tab: { id: 6, windowId: 8 } })).ok, false);
+  assert.equal((await read({ ...workspace, frameId: 1 })).ok, false);
+  assert.equal((await read({ ...workspace, url: popupUrl + '?workspace=&source=99' })).ok, false);
+  assert.equal((await read({ ...workspace, url: sourceUrl + '?workspace=&source=4' })).ok, false);
+  source.url = 'https://example.com/';
+  assert.equal((await read(workspace)).ok, false);
 });

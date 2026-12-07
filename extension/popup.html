@@ -1,28 +1,116 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BetterCrowdmark</title><link rel="stylesheet" href="popup.css"></head><body>
-<header><img src="icons/icon48.png" alt=""><div><h1>BetterCrowdmark</h1><small>Settings · v1.2.3</small></div></header>
-<main>
-<section><h2>Feedback</h2>
-<label><input type="checkbox" data-setting="panel"> Feedback dashboard</label>
-<label><input type="checkbox" data-setting="sideCards"> Side annotation cards</label>
-<label><input type="checkbox" data-setting="checklists"> Correction checklists</label>
-<label>Annotation width <output id="width-value"></output><input type="range" data-setting="annotationWidth" min="25" max="45"></label>
-<label>Comment text size <output id="size-value"></output><input type="range" data-setting="fontSize" min="12" max="20"></label>
-</section>
-<section><h2>Downloads &amp; bookmarks</h2>
-<label><input type="checkbox" data-setting="pdf"> Assignment PDF downloads</label>
-<label><input type="checkbox" data-setting="bulk"> Bulk PDF downloads</label>
-<label><input type="checkbox" data-setting="bookmarks"> Assignment bookmarks</label>
-<div id="bookmarks"></div></section>
-<section><h2>Local data</h2>
-<p id="cache-status" role="status">Checking local data…</p>
-<button id="cache-refresh" type="button">Refresh current page</button>
-<details id="cache-history" hidden><summary>Question grade history</summary><ul id="cache-grades"></ul></details>
-<form id="cache-search">
-<label>Search saved feedback keywords <input id="cache-query" type="search" maxlength="180"></label>
-<button type="submit">Search</button>
-</form>
-<ul id="cache-results" hidden></ul>
-<button id="cache-clear" type="button">Clear all BetterCrowdmark data</button>
-</section>
-<button id="reset">Reset settings</button><p id="status" role="status"></p>
-</main><script src="common.js"></script><script src="popup.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BetterCrowdmark</title>
+  <link rel="stylesheet" href="design.css">
+  <link rel="stylesheet" href="popup.css">
+  <script src="common.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body class="cbf-ui cbf-app">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <aside class="app-sidebar">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="" width="36" height="36">
+      <span>BetterCrowdmark</span>
+    </div>
+    <nav aria-label="BetterCrowdmark">
+      <a href="#dashboard">Dashboard</a>
+      <a href="#courses">Courses</a>
+      <a href="#analytics">Analytics</a>
+      <a href="#assignments">Assignments</a>
+      <a href="#feedback">Feedback</a>
+      <a href="#study-tools">Study Tools</a>
+      <a href="#settings">Settings</a>
+    </nav>
+    <a id="workspace-link" class="cbf-button workspace-link" href="popup.html?workspace">Open full dashboard <span aria-hidden="true">↗</span></a>
+  </aside>
+  <main id="main" tabindex="-1">
+    <header class="page-heading">
+      <div><h1 id="page-title" tabindex="-1">Dashboard</h1><p id="page-description"></p></div>
+      <button id="cache-refresh" type="button" class="cbf-button">Sync current page</button>
+    </header>
+    <div id="cache-notice" class="cbf-notice" data-tone="neutral">
+      <span class="cbf-spinner" aria-hidden="true" id="cache-spinner"></span>
+      <span id="cache-status" role="status">Checking local data…</span>
+    </div>
+    <div id="view-dashboard" class="view" aria-labelledby="page-title">
+      <dl class="metrics" id="metrics">
+        <div class="card"><dt>Courses</dt><dd id="course-count">—</dd></div>
+        <div class="card"><dt>Assignments</dt><dd id="assignment-count">—</dd></div>
+        <div class="card"><dt>Graded assignments</dt><dd id="graded-count">—</dd></div>
+      </dl>
+      <section class="card">
+        <h2>Saved assignments</h2>
+        <div id="bookmarks"></div>
+      </section>
+    </div>
+    <div id="view-courses" class="view" hidden>
+      <div id="course-list" class="course-list"></div>
+    </div>
+    <div id="view-analytics" class="view" hidden>
+      <section class="card"><h2>Scores by course</h2>
+        <p class="muted">Based on points from graded assignments saved locally. Crowdmark may use different course weights.</p>
+        <div id="analytics"></div>
+      </section>
+      <section class="card"><h2>Question grade history</h2><div id="cache-grades"></div></section>
+    </div>
+    <div id="view-assignments" class="view" hidden>
+      <section class="card">
+        <h2>Assignment list</h2>
+        <div class="filters">
+          <label for="assignment-query">Find an assignment<input id="assignment-query" type="search" placeholder="Search by name"></label>
+          <label for="course-filter">Course<select id="course-filter"><option value="">All courses</option></select></label>
+        </div>
+        <div id="assignment-list"></div>
+      </section>
+    </div>
+    <div id="view-feedback" class="view" hidden>
+      <section class="card">
+        <h2>Search saved feedback</h2>
+        <p class="muted">Search for whole keywords from feedback on assessments you’ve opened.</p>
+        <form id="cache-search" class="inline-form" role="search" aria-label="Saved feedback">
+          <label class="sr-only" for="cache-query">Feedback keywords</label>
+          <input id="cache-query" type="search" maxlength="180" placeholder="e.g. induction proof" required>
+          <button type="submit" class="cbf-button cbf-primary">Search</button>
+        </form>
+        <div id="cache-results" hidden></div>
+      </section>
+    </div>
+    <div id="view-study-tools" class="view" hidden>
+      <section class="card">
+        <h2>Correction checklist</h2>
+        <p class="muted">Mark comments as addressed in an assessment’s feedback panel. Open a saved assignment to continue reviewing.</p>
+        <div id="study-bookmarks"></div>
+      </section>
+    </div>
+    <div id="view-settings" class="view" hidden>
+      <section class="card">
+        <h2>Feedback</h2>
+        <label class="check-row"><input type="checkbox" data-setting="panel"> Assessment feedback panel</label>
+        <label class="check-row"><input type="checkbox" data-setting="sideCards"> Side annotation cards</label>
+        <label class="check-row"><input type="checkbox" data-setting="checklists"> Correction checklists</label>
+        <label class="range-row"><span>Annotation width</span><output id="width-value" aria-hidden="true"></output><input aria-label="Annotation width" type="range" data-setting="annotationWidth" min="25" max="45"></label>
+        <label class="range-row"><span>Comment text size</span><output id="size-value" aria-hidden="true"></output><input aria-label="Comment text size" type="range" data-setting="fontSize" min="12" max="20"></label>
+      </section>
+      <section class="card">
+        <h2>Downloads and bookmarks</h2>
+        <label class="check-row"><input type="checkbox" data-setting="pdf"> Assignment PDF downloads</label>
+        <label class="check-row"><input type="checkbox" data-setting="bulk"> Bulk PDF downloads</label>
+        <label class="check-row"><input type="checkbox" data-setting="bookmarks"> Assignment bookmarks</label>
+      </section>
+      <section class="card">
+        <h2>Local data</h2>
+        <p class="muted">Clear all cached grades, feedback keywords, bookmarks, corrections, and preferences on this device.</p>
+        <div class="actions">
+          <button id="reset" type="button" class="cbf-button">Reset settings</button>
+          <button id="cache-clear" type="button" class="cbf-button cbf-danger">Clear local data</button>
+        </div>
+      </section>
+    </div>
+    <div id="status" class="cbf-notice action-notice" role="status" data-tone="neutral"></div>
+  </main>
+</body>
+</html>

@@ -103,7 +103,7 @@
     }
   }
 
-  function status(student, feedbackKeys, now, assessmentId) {
+  function status(student, feedbackKeys, now, assessmentId, overview = false) {
     return transaction('readonly', async store => {
       const all = await requestResult(store.index('student').getAll(student));
       const stamp = all.reduce((latest, row) => Math.max(latest, row.updatedAt), 0);
@@ -116,6 +116,8 @@
       const fresh = rows[0].filter(row => row.updatedAt >= now - CBFCacheModel.MAX_AGE
         && matchingIds.every(ids => ids.has(row.id)));
       return {
+        ...(overview ? { overview: all.filter(row => row.updatedAt >= now - CBFCacheModel.MAX_AGE)
+          .map(({ id, kind, courseId, metadata }) => ({ id, kind, courseId, ...metadata })) } : {}),
         lastSync: stamp >= now - CBFCacheModel.MAX_AGE ? stamp : null,
         count: fresh.length,
         history: (assessment?.history || []).map(question => ({ name: question.name,
