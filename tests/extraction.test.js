@@ -100,6 +100,8 @@ test('assessment fixture extracts score, question, feedback, rubric, and accessi
   const assessment=result.assessment;
   assert.equal(assessment.id,'quiz-fixture');
   assert.equal(assessment.name,'Quiz 1');
+  assert.equal(result.course.name,'MATH 150 - Fall 2026');
+  assert.equal(result.term.label,'Fall 2026');
   assert.equal(assessment.status,'graded');
   assert.deepEqual(JSON.parse(JSON.stringify(assessment.score)),{earned:8,possible:10,raw:'Score: 8 / 10'});
   assert.equal(assessment.questions[0].id,'question-fixture');
