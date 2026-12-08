@@ -17,19 +17,23 @@
       ],
       "js": [
         "common.js",
+        "appearance.js",
         "pdf.js",
         "zip.js",
         "extraction.js",
         "cache-model.js",
         "cache-page.js",
         "study.js",
+        "grade-calculator-model.js",
+        "grade-calculator.js",
         "course.js",
         "assessment-review.js",
         "content.js"
       ],
       "css": [
         "design.css",
-        "content.css"
+        "content.css",
+        "appearance.css"
       ],
       "run_at": "document_idle"
     }

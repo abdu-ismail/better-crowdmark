@@ -4,8 +4,18 @@
 <title>Course background export and marks fixture</title>
 <link rel="stylesheet" href="../extension/design.css">
 <link rel="stylesheet" href="../extension/content.css">
+<style>
+  .button { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px;
+    border: 0; border-radius: 8px; background: #0878a1; color: #fff; font: 400 15px/24px system-ui; }
+  .button-group { display: flex; gap: 8px; list-style: none; }
+  table { width: 100%; }
+</style>
 <main>
-  <h1>Fixture course</h1>
+  <header class="main-header">
+    <h1>Fixture course</h1>
+    <ul class="button-group"><li><a class="button feather-icon" id="performance"
+      href="https://app.crowdmark.com/student/courses/fixture/performance">Performance report</a></li></ul>
+  </header>
   <table>
     <thead><tr><th>Title</th><th>Status</th><th>Score</th></tr></thead>
     <tbody><tr><td><a href="https://app.crowdmark.com/student/assessments/fixture">Practice</a></td>
@@ -14,22 +24,32 @@
 </main>
 <p id="result">Running</p>
 <script src="../extension/common.js"></script>
+<script src="../extension/appearance.js"></script>
 <script src="../extension/pdf.js"></script>
 <script src="../extension/zip.js"></script>
 <script src="../extension/extraction.js"></script>
 <script src="../extension/course.js"></script>
+<script src="../extension/grade-calculator-model.js"></script>
+<script src="../extension/grade-calculator.js"></script>
 <script src="../extension/assessment-review.js"></script>
 <script>
 const course = 'https://app.crowdmark.com/student/courses/fixture';
-const target = document.querySelector('main a').href;
+const target = document.querySelector('main td a').href;
 const result = document.querySelector('#result');
 window.addEventListener('error', event => { result.textContent = 'FAIL: ' + event.message; });
 const courseURL = CBFCommon.courseURL;
 CBFCommon.courseURL = url => url === location.href ? course : courseURL(url);
-let overview = [], archive, markRequests = 0, pdfRequests = 0, releases = 0;
+let overview = [], archive, markRequests = 0, pdfRequests = 0, releases = 0, calculatorSetup, calculatorRevision = 0;
 window.chrome = {
   runtime: { id: 'fixture', onMessage: { addListener() {} }, sendMessage: async message => {
     if (message.type === 'CBF_CACHE_STUDY') return { ok: true, overview, urls: [] };
+    if (message.type === 'CBF_GRADE_CALCULATOR' && message.course === course) {
+      if (message.action === 'save') {
+        calculatorSetup = message.config;
+        calculatorRevision++;
+      }
+      return { ok: true, config: calculatorSetup, revision: calculatorRevision };
+    }
     if (message.type === 'CBF_COURSE_RELEASE') { releases++; return { ok: true }; }
     if (message.type !== 'CBF_COURSE_ONCE' || message.course !== course || message.target !== target) return null;
     if (message.mode === 'pdf') { pdfRequests++; return { data: btoa('%PDF-1.4\n/Count 1') }; }
@@ -61,6 +81,8 @@ HTMLAnchorElement.prototype.click = function () {};
   try {
     await new Promise(resolve => setTimeout(resolve, 800));
     check(markRequests === 0, 'Visiting the course opened a grade worker');
+    document.querySelector('.cbf-course-skip').click();
+    check(document.activeElement === document.querySelector('main td a'), 'Skip to assignments did not focus the first row');
     document.querySelector('#cbf-course-sync').click();
     check(await waitUntil(() => document.querySelector('.cbf-course-breakdown')?.textContent.includes('Earned 5')),
       'Manual sync did not fill exact earned marks');
@@ -69,12 +91,58 @@ HTMLAnchorElement.prototype.click = function () {};
     check(await waitUntil(() => document.querySelector('.cbf-course-status').textContent.includes('up to date')),
       'Cached grades were not skipped');
     check(markRequests === 1, 'Repeat sync loaded duplicates');
-    document.querySelector('#cbf-bulk').click();
+    const bulk = document.querySelector('#cbf-bulk'), report = document.querySelector('#performance');
+    const table = document.querySelector('main table');
+    check(bulk.closest('#cbf-course-controls')?.nextElementSibling === table, 'Bulk PDF button is outside the assignment tools');
+    check(Math.abs(bulk.getBoundingClientRect().right - table.getBoundingClientRect().right) < 1,
+      'Bulk PDF button is not aligned to the table edge');
+    const nativeStyle = getComputedStyle(report), bulkStyle = getComputedStyle(bulk);
+    for (const property of ['backgroundColor', 'color', 'borderRadius', 'paddingInlineStart', 'fontWeight', 'gap']) {
+      check(bulkStyle[property] === nativeStyle[property], 'Bulk PDF button differs from Performance report in ' + property);
+    }
+    bulk.click();
     document.querySelector('#cbf-bulk-dialog .cbf-primary').click();
     check(await waitUntil(() => archive), 'Course export did not produce a ZIP');
     const raw = new TextDecoder().decode(await archive.arrayBuffer());
     check(raw.includes('%PDF-') && raw.includes('Practice.pdf') && raw.includes('/Count 1'), 'ZIP is missing the PDF');
     check(pdfRequests === 1 && releases >= 2, 'Export did not release its background worker');
+    document.querySelector('#cbf-bulk-dialog').close();
+    document.querySelector('#cbf-calculator-trigger').click();
+    const calculator = document.querySelector('#cbf-grade-calculator');
+    const click = label => [...calculator.querySelectorAll('button')].find(button => button.textContent === label).click();
+    const edit = (node, value) => { node.value = value; node.dispatchEvent(new Event('input')); };
+    const assign = (node, value) => { node.value = value; node.dispatchEvent(new Event('change')); };
+    check(await waitUntil(() => !calculator.querySelector('.cbf-calculator-form').hidden), 'Grade calculator did not open');
+    check(calculator.textContent.includes('Unofficial') && calculator.textContent.includes('Current total 0%'),
+      'The calculator assumed weights or omitted the unofficial label');
+    for (const [index, name, weight] of [[0, 'Coursework', 40], [1, 'Exam', 60]]) {
+      click('Add category');
+      edit(calculator.querySelectorAll('[aria-label="Category name"]')[index], name);
+      edit(calculator.querySelectorAll('[aria-label="Category weight (%)"]')[index], weight);
+    }
+    click('Import Crowdmark grades');
+    click('Import Crowdmark grades');
+    click('Add assessment');
+    const rows = calculator.querySelectorAll('.cbf-calculator-assessment');
+    check(rows.length === 2, 'Import duplicated an assessment');
+    const [coursework, exam] = calculator.querySelectorAll('.cbf-calculator-category');
+    const names = [coursework, exam].map(row => row.querySelector('[aria-label="Category name"]').value);
+    for (const [index, row] of [...rows].entries()) {
+      const category = row.querySelector('select');
+      assign(category, [...category.options].find(item => item.textContent === names[index]).value);
+    }
+    edit(rows[1].querySelector('[aria-label="Assessment name"]'), 'Final');
+    edit(calculator.querySelector('[aria-label="Target course grade (%)"]'), 80);
+    const final = calculator.querySelector('.cbf-calculator-section select');
+    assign(final, [...final.options].find(item => item.textContent === 'Final').value);
+    check(calculator.querySelector('.cbf-calculator-results').textContent.includes('91.67%'), 'Incorrect required exam score');
+    click('Add scenario');
+    edit(calculator.querySelector('[aria-label="What-if grade (%)"]'), 90);
+    check(calculator.querySelector('.cbf-calculator-results').textContent.includes('73.34%'), 'Scenario did not change the forecast');
+    click('Save setup');
+    check(await waitUntil(() => calculatorRevision === 1), 'Course setup was not saved');
+    check(calculatorSetup.assessments[0].grade === 62.5 && calculatorSetup.scenarios[0].grades['cm:fixture'] === 90,
+      'Import did not use exact points or scenario changed the imported grade');
     result.textContent = 'PASS';
   } catch (error) { result.textContent = 'FAIL: ' + error.message; }
 })();

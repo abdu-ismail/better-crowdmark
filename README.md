@@ -57,15 +57,18 @@ No build step or dependency installation is required.
 - Select **Sync all grades** on the course page or in the popup to fill in missing earned and maximum marks for released assessments. The sync skips cached marks and reads up to three assignments at a time in tabs labeled **Syncing grades**. Visiting a course only syncs what’s visible there and opens no tabs.
 - Open **BetterCrowdmark course tools** for cached assignment grades and feedback search. Question history is available on graded assignments.
 - Open **Course statistics** above the assignment list for an equally weighted average, high and low scores, and a trend when dates are available. Crowdmark’s official course grade may use different weights.
+- Open **Grade calculator** on a course to enter your own category weights and grading scale. Import Crowdmark grades, using exact marks when available, or add assessments manually. Save what-if scenarios and check the exam score you need. All results are unofficial estimates.
 - **Export grades** downloads a CSV of every assignment in the native list, including rows hidden by search or filters. Missing marks stay blank.
 - Configure the course controls individually under **Settings → Course assignment tools** in the popup. Grade colors are off by default.
-- Use the popup to change annotation width or text size. Quick feature toggles are also available under **BetterCrowdmark settings** above **Help**.
+- Use **Appearance** in the popup for Light, Dark, or System theme, higher contrast, reduced motion, compact assignment lists, and text sizing. The dark theme applies to page controls and navigation while the original submission and grading marks keep their native colors. System reduced motion is always respected.
+- Keyboard enhancements add focus outlines, a shortcut to the assignment list, and arrow-key navigation in the PDF menu. The popup stores each preference locally.
 
 ## Privacy and local data
 
 - BetterCrowdmark reads student-visible content from the open Crowdmark page. Data and PDF processing stay in your browser.
 - The local cache stores course and assignment details, percentage grades, annotation summaries, hashed feedback keywords, and sync timestamps. Raw feedback, grader names, submission images, and image URLs stay out of the cache.
 - Question bookmarks store up to **250** question identifiers per account. Existing assignment bookmarks and corrections keep their current format.
+- Grade calculator setups, imported and manual grades, and what-if scenarios are stored locally per course and signed-in account when you select **Save setup**.
 - Local data is scoped to the visible signed-in account. Reload the Crowdmark page after switching accounts.
 - The cache keeps up to **600 records** across accounts for **120 days** and up to **eight grade observations** per question. The cached course summary uses available point totals as weights. Crowdmark may apply different weights.
 - **Clear local data** in the popup removes saved BetterCrowdmark data and preferences for all accounts in this browser profile.

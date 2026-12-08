@@ -9,6 +9,11 @@
   --cbf-brand: #31667b;
   --cbf-brand-hover: #254f60;
   --cbf-brand-soft: #e8eff3;
+  --cbf-primary-bg: var(--cbf-brand);
+  --cbf-primary-hover: var(--cbf-brand-hover);
+  --cbf-primary-ink: #fff;
+  --cbf-tooltip-bg: var(--cbf-ink);
+  --cbf-tooltip-ink: #fff;
   --cbf-positive: var(--cbf-brand-hover);
   --cbf-positive-soft: var(--cbf-brand-soft);
   --cbf-danger: #962f2f;
@@ -29,7 +34,7 @@
   --cbf-radius-lg: 12px;
   color-scheme: light;
   color: var(--cbf-ink);
-  font: 400 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 400 calc(14px * var(--cbf-text-factor, 1))/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
   text-align: start;
 }
 
@@ -68,17 +73,17 @@
   background: var(--cbf-surface);
   color: var(--cbf-brand);
   cursor: pointer;
-  font: 600 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 600 calc(13px * var(--cbf-text-factor, 1))/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   text-align: center;
   text-decoration: none;
 }
 .cbf-ui .cbf-button:hover, .cbf-ui.cbf-button:hover { background: var(--cbf-brand-soft); }
 .cbf-ui .cbf-primary, .cbf-ui.cbf-primary {
-  background: var(--cbf-brand);
-  border-color: var(--cbf-brand);
-  color: #fff;
+  background: var(--cbf-primary-bg);
+  border-color: var(--cbf-primary-bg);
+  color: var(--cbf-primary-ink);
 }
-.cbf-ui .cbf-primary:hover, .cbf-ui.cbf-primary:hover { background: var(--cbf-brand-hover); color: #fff; }
+.cbf-ui .cbf-primary:hover, .cbf-ui.cbf-primary:hover { background: var(--cbf-primary-hover); color: var(--cbf-primary-ink); }
 .cbf-ui .cbf-danger { color: var(--cbf-danger); border-color: var(--cbf-danger-line); }
 .cbf-ui .cbf-danger:hover { background: var(--cbf-danger-soft); }
 .cbf-ui .cbf-button:disabled, .cbf-ui.cbf-button:disabled {
@@ -126,10 +131,10 @@
   width: max-content;
   max-width: min(210px, 65vw);
   padding: 6px 9px;
-  color: #fff;
-  background: var(--cbf-ink);
+  color: var(--cbf-tooltip-ink);
+  background: var(--cbf-tooltip-bg);
   border-radius: var(--cbf-radius);
-  font: 400 12px/1.4 system-ui, sans-serif;
+  font: 400 calc(12px * var(--cbf-text-factor, 1))/1.4 system-ui, sans-serif;
   white-space: normal;
 }
 .cbf-ui .cbf-help:not([data-dismissed]):is(:hover, :focus-within) .cbf-tooltip { display: block; }

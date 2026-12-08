@@ -9,7 +9,7 @@ Crowdmark's own student dashboard, sidebar, course pages, assessment pages, and 
 | Surface | BetterCrowdmark role |
 | --- | --- |
 | Native Courses page | Collapsed saved activity disclosure with bookmarks, correction counts, cached course links, assignment filters, and locally indexed feedback search. |
-| Native course page | Native assignment-row grades, search, filters, in-category sorting, selection, ZIP and CSV exports, calculated statistics, and a course-scoped cached feedback disclosure. |
+| Native course page | Native assignment-row grades, search, filters, in-category sorting, selection, ZIP and CSV exports, calculated statistics, a local grade calculator, and a course-scoped cached feedback disclosure. |
 | Native graded assessment | A compact BetterCrowdmark toolbar beside the native actions, with clean and annotated PDFs, text exports, clipboard feedback, deduction navigation, and question bookmarks. Side annotations, correction checklists, assignment bookmarks, and optional question history remain available. |
 | Native ungraded assessment | Clean PDF export above the visible submission preview when Crowdmark provides page images. |
 | Native sidebar | Attributed BetterCrowdmark settings above Help, with a disclosure contained in the sidebar. |

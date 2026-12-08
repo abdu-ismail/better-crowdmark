@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BetterCrowdmark appearance fixture</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<link rel="stylesheet" href="../extension/appearance.css">
+<style>
+  body { color: #191919; background: #fff; }
+  .student-sidenav, .header-section__total-score { background: #fff; }
+  .main-topbar, .cbf-button { transition: color 150ms; }
+  td { padding: 16px; font-size: 15px; }
+  table, thead, tbody, tr, th, td { background-color: #fff; }
+  .student-panel { background-color: #f4f6fa; }
+  .callout--info { background-color: #eff9ff; color: #0878a1; }
+  .score-view__page { background: #fafafa; color: #622; }
+  .score-view__page svg { stroke: currentColor; }
+</style>
+<nav class="student-sidenav"><a href="/student/courses">Courses</a></nav>
+<main class="main-wrapper">
+  <header class="main-header"><h1>Practice course</h1></header>
+  <details id="cbf-study" class="cbf-ui cbf-study" open>
+    <summary>BetterCrowdmark course tools</summary>
+    <div class="cbf-study-body">Cached grades</div>
+  </details>
+  <section id="cbf-course-controls" class="cbf-ui cbf-course-controls">
+    BetterCrowdmark assignment tools
+    <div class="cbf-course-fields">
+      <input type="search" aria-label="Search assignments">
+      <select aria-label="Sort assignments"><option>Crowdmark order</option></select>
+      <select aria-label="Assignment status"><option>All statuses</option></select>
+    </div>
+    <label class="cbf-course-select-all"><input type="checkbox">Select all matching</label>
+  </section>
+  <div class="student-panel">
+    <h2>Upcoming due dates</h2>
+    <div class="student-courses-upcoming-due__empty">
+      <svg class="feather" aria-hidden="true"><rect width="10" height="10" stroke="currentColor"/></svg>
+      <p>No assignments are due.</p>
+    </div>
+  </div>
+  <div class="callout callout--info"><div>See the <a href="/help">troubleshooting guide</a>.</div></div>
+  <table><thead><tr><th>Title</th></tr></thead><tbody><tr><td><a href="/student/assessments/example">Example</a></td></tr></tbody></table>
+  <section class="header-section__total-score"><button class="link--button">Print</button></section>
+  <section class="header-section__score-summary"><svg><path id="plot" d="M0 0L10 10" stroke="currentColor"/></svg></section>
+  <section class="score-view__page">
+    <img alt="Fixture submission" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3C/svg%3E">
+    <math><mi>x</mi></math>
+    <svg class="freeform-annotations"><path d="M0 0L10 10"/></svg>
+  </section>
+  <div class="cbf-ui">
+    <span class="cbf-help"><button class="cbf-button">Side cards</button><span role="tooltip" id="hint" class="cbf-tooltip">Switch back to original comments.</span></span>
+  </div>
+</main>
+<p id="result">Running</p>
+<script src="../extension/common.js"></script>
+<script src="../extension/appearance.js"></script>
+<script>
+try {
+  const find = selector => document.querySelector(selector);
+  const styling = selector => getComputedStyle(find(selector));
+  const check = (condition, message) => { if (!condition) throw Error(message); };
+  const contrast = (a, b) => {
+    const luminance = hex => {
+      const channels = (hex.length === 4 ? [...hex.slice(1)].map(c => c + c) : hex.slice(1).match(/../g))
+        .map(channel => parseInt(channel, 16) / 255)
+        .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+      return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+    };
+    const values = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (values[0] + .05) / (values[1] + .05);
+  };
+  function checkPalette() {
+    const token = name => getComputedStyle(document.documentElement).getPropertyValue('--cbf-' + name).trim();
+    for (const surface of ['surface', 'canvas']) {
+      for (const ink of ['ink', 'muted', 'brand']) {
+        check(contrast(token(ink), token(surface)) >= 4.5, ink + ' contrast regressed on ' + surface);
+      }
+    }
+  }
+  const flags = { ...CBFCommon.defaults, appearance: 'dark', textScale: 130, highContrast: true,
+    reduceMotion: true, compactAssignments: true };
+  const appearance = CBFAppearance.create(document);
+  const originals = () => [
+    styling('.score-view__page').backgroundColor, styling('.score-view__page img').filter,
+    styling('.score-view__page svg path').stroke, styling('math').color, styling('#plot').stroke,
+    styling('math').fontSize
+  ];
+  const work = originals();
+  appearance.update(flags, 'index');
+  check(styling('.student-panel').backgroundColor === 'rgb(26, 38, 51)'
+    && styling('.student-courses-upcoming-due__empty p').color === 'rgb(255, 255, 255)', 'Upcoming due dates stayed light');
+  check(styling('.callout--info').backgroundColor === 'rgb(39, 61, 80)'
+    && styling('.callout--info div').color === 'rgb(255, 255, 255)'
+    && styling('.callout--info a').color === 'rgb(193, 237, 255)', 'Course notification did not adopt the dark palette');
+  appearance.update(flags, 'course');
+  check(styling('#cbf-study .cbf-study-body').backgroundColor === styling('body').backgroundColor
+    && styling('#cbf-course-controls').backgroundColor === styling('body').backgroundColor,
+    'BetterCrowdmark tools did not match the page background');
+  check(styling('#cbf-study .cbf-study-body').borderTopColor === styling('body').backgroundColor,
+    'BetterCrowdmark tools border did not blend into the page background');
+  const fields = [...document.querySelectorAll('.cbf-course-fields :is(input, select)')];
+  const checkFieldBorders = color => {
+    check(fields.every(field => getComputedStyle(field).borderTopColor === color), 'A course field border was not neutral gray');
+  };
+  checkFieldBorders('rgb(119, 119, 119)');
+  appearance.update({ ...flags, highContrast: false }, 'course');
+  checkFieldBorders('rgb(78, 78, 78)');
+  appearance.update(flags, 'course');
+  const selectAll = find('.cbf-course-select-all');
+  const checkbox = selectAll.querySelector('input');
+  check(getComputedStyle(selectAll).color === 'rgb(255, 255, 255)', 'Select all label did not adopt high-contrast text');
+  for (const checked of [false, true]) {
+    checkbox.checked = checked;
+    const box = checkbox.getBoundingClientRect();
+    check(box.width === 24 && box.height === 24 && box.left - selectAll.getBoundingClientRect().left >= 5,
+      'Select all checkbox lacks room for the checkmark or focus outline');
+  }
+  for (const part of ['table', 'thead', 'tbody', 'tr', 'th', 'td']) {
+    check(styling(part).backgroundColor === styling('body').backgroundColor, part + ' did not match the page background');
+  }
+  checkPalette();
+  check(styling('td').paddingTop === '5px', 'compact mode missed the assignment table');
+  check(styling('td').fontSize === '19.5px', 'course text did not scale');
+  check(styling('.cbf-ui').fontSize === '18.2px', 'extension text did not scale');
+  check(styling('.student-sidenav').backgroundColor === 'rgb(26, 38, 51)', 'dark mode missed the native sidebar');
+  check(styling('.cbf-button').transitionDuration === '1e-06s' || parseFloat(styling('.cbf-button').transitionDuration) < .001,
+    'reduced motion did not shorten the transition');
+  appearance.update(flags, 'assessment');
+  check(styling('.header-section__total-score').backgroundColor !== styling('.score-view__page').backgroundColor,
+    'assessment chrome was not themed separately');
+  check(JSON.stringify(originals()) === JSON.stringify(work), 'the submission, math, graph or annotations changed');
+  const help = find('.cbf-help'), control = find('.cbf-help button'), hint = find('#hint');
+  CBFAppearance.tooltip(help, control, hint);
+  control.focus();
+  check(control.getAttribute('aria-describedby') === hint.id && styling('#hint').display === 'block', 'tooltip was unavailable on focus');
+  control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check(styling('#hint').display === 'none' && document.activeElement === control, 'Escape did not dismiss the tooltip in place');
+  appearance.update({ ...CBFCommon.defaults, highContrast: true }, 'course');
+  checkPalette();
+  check(styling('#cbf-study .cbf-study-body').backgroundColor === 'rgb(255, 255, 255)', 'Tools changed in light mode');
+  check(styling('.cbf-course-fields input').borderTopColor === 'rgb(213, 220, 232)', 'Course field borders changed in light mode');
+  check(styling('td').backgroundColor === 'rgb(255, 255, 255)'
+    && styling('.student-panel').backgroundColor === 'rgb(244, 246, 250)'
+    && styling('.callout--info').backgroundColor === 'rgb(239, 249, 255)', 'Light-mode surfaces changed');
+  appearance.update(CBFCommon.defaults, 'unknown');
+  check(styling('.student-sidenav').backgroundColor === 'rgb(255, 255, 255)' && styling('td').paddingTop === '16px',
+    'appearance styles leaked outside a supported route');
+  find('#result').textContent = 'PASS';
+} catch (error) { document.querySelector('#result').textContent = 'FAIL: ' + error.message; }
+</script>
+</html>

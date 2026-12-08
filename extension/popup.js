@@ -1,6 +1,7 @@
 'use strict';
 
 const { defaults, studyRoute } = CBFCommon;
+const appearance = CBFAppearance.create(document, { popup: true });
 const $ = selector => document.querySelector(selector);
 const inputs = [...document.querySelectorAll('[data-setting]')];
 const actionStatus = $('#status');
@@ -113,6 +114,7 @@ async function loadSettings() {
     const { settings } = await chrome.storage.local.get('settings');
     if (request !== preferenceRequest) return;
     const values = { ...defaults, ...settings };
+    appearance.update(values);
     for (const input of inputs) {
       const value = values[input.dataset.setting];
       if (input.type === 'checkbox') input.checked = value;
@@ -127,8 +129,9 @@ async function loadSettings() {
 function updateRanges() {
   for (const input of inputs.filter(control => control.type === 'range')) {
     const width = input.dataset.setting === 'annotationWidth';
-    $(width ? '#width-value' : '#size-value').value = input.value + (width ? '%' : ' px');
-    input.setAttribute('aria-valuetext', input.value + (width ? ' percent' : ' pixels'));
+    const scale = input.dataset.setting === 'textScale';
+    $(width ? '#width-value' : scale ? '#text-scale-value' : '#size-value').value = input.value + (width || scale ? '%' : ' px');
+    input.setAttribute('aria-valuetext', input.value + (width || scale ? ' percent' : ' pixels'));
   }
 }
 
@@ -136,7 +139,7 @@ for (const input of inputs) {
   input.addEventListener('input', updateRanges);
   input.addEventListener('change', async () => {
     const result = await send({ type: 'CBF_CACHE_PREF', key: input.dataset.setting,
-      value: input.type === 'checkbox' ? input.checked : Number(input.value) });
+      value: input.type === 'checkbox' ? input.checked : input.tagName === 'SELECT' ? input.value : Number(input.value) });
     notify(result.ok ? '' : result.error || 'Could not save the setting.', result.ok ? 'success' : 'error');
     if (!result.ok) await loadSettings();
     else if (input.type === 'checkbox' && !refreshButton.disabled) loadData();

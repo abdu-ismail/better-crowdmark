@@ -122,6 +122,25 @@
     const extensionView = POPUP && sender.id === chrome.runtime.id && !sender.tab
       && sender.url?.split('#', 1)[0] === POPUP;
     if (message.type === 'CBF_CACHE_STUDY') return study(message, sender);
+    if (message.type === 'CBF_GRADE_CALCULATOR') {
+      if (sender.id !== chrome.runtime.id || sender.origin !== APP || sender.frameId !== 0
+          || !Number.isInteger(sender.tab?.id)) return { ok: false };
+      const tab = await chrome.tabs.get(sender.tab.id);
+      const route = pageRoute(tab.url);
+      if (route?.type !== 'course' || route.url !== message.course) return { ok: false };
+      const account = await accountInTab(tab, false, false, sender.documentId);
+      if (!account || account.route?.url !== route.url) return { ok: false };
+      const key = 'calculator:' + account.student + ':' + route.id;
+      const { [key]: previous } = await chrome.storage.local.get(key);
+      const revision = previous?.revision || 0;
+      if (message.action === 'read') return { ok: true, config: previous?.config, revision };
+      if (message.action !== 'save' || !message.config || typeof message.config !== 'object'
+          || Array.isArray(message.config)) return { ok: false };
+      if (message.revision !== revision) return { ok: false, conflict: true };
+      const config = CBFGradeCalculatorModel.normalize(message.config);
+      await chrome.storage.local.set({ [key]: { config, revision: revision + 1 } });
+      return { ok: true, revision: revision + 1 };
+    }
     if (message.type === 'CBF_CACHE_SAVE') {
       if (sender.id !== chrome.runtime.id || sender.origin !== APP || sender.frameId !== 0
           || !Number.isInteger(sender.tab?.id)) return { ok: false };
@@ -137,10 +156,8 @@
     }
     if (message.type === 'CBF_CACHE_PREF') {
       if (!extensionView && (sender.origin !== APP || sender.frameId !== 0 || !sender.tab)) return { ok: false };
-      if (!Object.hasOwn(CBFCommon.defaults, message.key)) return { ok: false };
       const value = message.value;
-      if (typeof CBFCommon.defaults[message.key] === 'boolean' ? typeof value !== 'boolean'
-        : !Number.isInteger(value) || (message.key === 'fontSize' ? value < 12 || value > 20 : value < 25 || value > 45)) {
+      if (!CBFCommon.validPreference(message.key, value)) {
         return { ok: false };
       }
       const { settings } = await chrome.storage.local.get('settings');
@@ -224,7 +241,7 @@
   }
 
   const types = new Set(['CBF_CACHE_SAVE', 'CBF_CACHE_STATUS', 'CBF_CACHE_REFRESH', 'CBF_CACHE_CLEAR',
-    'CBF_CACHE_PREF', 'CBF_CACHE_SAVED', 'CBF_CACHE_RESET_PREFS', 'CBF_CACHE_STUDY']);
+    'CBF_CACHE_PREF', 'CBF_CACHE_SAVED', 'CBF_CACHE_RESET_PREFS', 'CBF_CACHE_STUDY', 'CBF_GRADE_CALCULATOR']);
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (!types.has(message?.type)) return;
     const operation = queue.then(() => handle(message, sender));

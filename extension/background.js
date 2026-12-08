@@ -1,6 +1,7 @@
 importScripts('common.js');
 importScripts('cache-model.js');
 importScripts('cache-db.js');
+importScripts('grade-calculator-model.js');
 importScripts('cache-worker.js');
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type !== 'CBF_IMAGE') return;

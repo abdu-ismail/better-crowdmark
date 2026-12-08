@@ -1,7 +1,16 @@
 (function(root){
   const defaults={panel:true,sideCards:true,annotationWidth:32,fontSize:14,pdf:true,checklists:true,bookmarks:true,bulk:true,
     courseGrades:true,courseColors:false,courseSort:true,courseFilter:true,courseSearch:true,courseSelect:true,
-    courseSelectAll:true,courseSelectedDownload:true,courseExport:true,courseStats:true,courseManualMarks:true};
+    courseSelectAll:true,courseSelectedDownload:true,courseExport:true,courseStats:true,courseManualMarks:true,
+    courseCalculator:true,appearance:'light',highContrast:false,reduceMotion:false,compactAssignments:false,
+    textScale:100,focusHighlights:true};
+  function validPreference(key, value) {
+    if (!Object.hasOwn(defaults, key)) return false;
+    if (typeof defaults[key] === 'boolean') return typeof value === 'boolean';
+    if (key === 'appearance') return ['light', 'dark', 'system'].includes(value);
+    const [min, max] = key === 'fontSize' ? [12, 20] : key === 'textScale' ? [100, 130] : [25, 45];
+    return Number.isInteger(value) && value >= min && value <= max;
+  }
   const courseParallelism = { marks: 3, pdf: 2 };
   async function runCourseBatch(items, mode, shouldContinue, task) {
     let next = 0;
@@ -78,5 +87,5 @@
   function safeName(s){return String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().slice(0,100)||'assignment';}
   function uniqueNames(items){const seen=new Set();return items.map(item=>{const base=safeName(item.name);let name=base,i=2;while(seen.has(name.toLowerCase()))name=base+' ('+i+++')';seen.add(name.toLowerCase());return {...item,name};});}
   function commentKey(url,p,c,index){const value=JSON.stringify([url,p.question,p.number,c.text,index]);let hash=2166136261;for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return url+'|'+(hash>>>0).toString(16);}
-  root.CBFCommon={defaults,courseParallelism,runCourseBatch,assessmentURL,courseURL,studyRoute,bulkTarget,assetURL,rasterMime,retryTabEdit,withTimeout,safeName,uniqueNames,commentKey};
+  root.CBFCommon={defaults,validPreference,courseParallelism,runCourseBatch,assessmentURL,courseURL,studyRoute,bulkTarget,assetURL,rasterMime,retryTabEdit,withTimeout,safeName,uniqueNames,commentKey};
 })(globalThis);

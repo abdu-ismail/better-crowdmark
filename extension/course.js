@@ -74,7 +74,7 @@
     ].map(row => row.map(quote).join(',')).join('\r\n') + '\r\n';
   }
 
-  function create({ sortRows, openBulk, saveBlob, syncGrades }) {
+  function create({ sortRows, openBulk, saveBlob, syncGrades, calculator, bulkButton }) {
     const make = (tag, text, className) => {
       const node = document.createElement(tag);
       if (text) node.textContent = text;
@@ -101,6 +101,15 @@
     panel.id = 'cbf-course-controls';
     panel.setAttribute('aria-label', 'BetterCrowdmark assignment tools');
     const controls = make('div', '', 'cbf-course-fields');
+    const skip = action('Skip to assignments', () => {
+      let first;
+      for (const item of rows) {
+        if (item.row.hasAttribute('data-cbf-course-filtered')) continue;
+        if (!first || (first.row.compareDocumentPosition(item.row) & Node.DOCUMENT_POSITION_PRECEDING)) first = item;
+      }
+      first?.link.focus();
+    });
+    skip.classList.add('cbf-course-skip');
     const search = make('input');
     search.type = 'search';
     search.placeholder = 'Search assignments';
@@ -133,6 +142,9 @@
     exportGrades.setAttribute('aria-label', 'Export course grades as CSV');
     const sync = action('Sync all grades', () => syncGrades());
     sync.id = 'cbf-course-sync';
+    const calculatorButton = action('Grade calculator', () => calculator.open());
+    calculatorButton.id = 'cbf-calculator-trigger';
+    calculatorButton.setAttribute('aria-haspopup', 'dialog');
     const statsBody = make('div', '', 'cbf-course-stats-body');
     statsBody.id = 'cbf-course-stats';
     statsBody.hidden = true;
@@ -143,9 +155,10 @@
     stats.classList.add('cbf-course-stats-trigger');
     stats.setAttribute('aria-controls', statsBody.id);
     stats.setAttribute('aria-expanded', 'false');
-    links.append(download, exportGrades, sync, stats);
+    links.append(download, exportGrades, sync, stats, calculatorButton);
     actions.append(matchingLabel, links);
-    panel.append(make('h2', 'BetterCrowdmark assignment tools'), controls, actions, status, statsBody);
+    panel.append(skip, make('h2', 'BetterCrowdmark assignment tools'), controls, actions, status, statsBody);
+    if (bulkButton) panel.append(bulkButton);
 
     const selected = new Set();
     const decorations = new Map();
@@ -211,6 +224,7 @@
     function present() {
       const visible = visibleItems();
       const matchingURLs = new Set(visible.map(item => item.url));
+      skip.hidden = !settings.focusHighlights || !visible.length;
       for (const url of selected) if (!matchingURLs.has(url)) selected.delete(url);
       for (const { row, url } of rows) {
         row.toggleAttribute('data-cbf-course-filtered', !matchingURLs.has(url));
@@ -223,7 +237,7 @@
       download.disabled = !selected.size;
       download.hidden = !settings.courseSelect || !settings.bulk || !settings.courseSelectedDownload || !selected.size;
       const messages = [];
-      if (!visible.length) messages.push(activeFilter() === 'missing'
+      if (items.size && !visible.length) messages.push(activeFilter() === 'missing'
         ? 'No matching assignments are confirmed missing.' : 'No matching assignments.');
       else if (matchingURLs.size !== items.size || selected.size) {
         messages.push(`${visible.length} matching${settings.courseSelect ? ` · ${selected.size} selected` : ''}`);
@@ -318,6 +332,14 @@
         currentScope = scope;
       }
       course = snapshot?.course;
+      calculator?.update({ scope, course: settings.courseCalculator ? snapshot?.url : null,
+        source: (snapshot?.assessments || []).map(item => {
+          const score = grade(item, cached.get(item.id));
+          const fromPoints = score.maximum > 0 ? score.earned / score.maximum * 100 : null;
+          // Keep a published grade if the known points disagree by more than rounding.
+          const exact = fromPoints !== null && Math.abs(fromPoints - score.percentage) <= 0.51;
+          return { id: item.id, name: item.name, percentage: exact ? fromPoints : score.percentage };
+        }).filter(item => item.percentage !== null) });
       const now = Date.now();
       const captured = new Map((snapshot?.assessments || []).map(item => [item.url, item]));
       rows = nativeRows.filter(({ url }) => captured.has(url));
@@ -332,22 +354,30 @@
       }
       if (!settings.courseSelect) selected.clear();
       for (const row of rows) updateRow(row);
-      searchLabel.hidden = !settings.courseSearch;
-      sortLabel.hidden = !settings.courseSort;
-      filterLabel.hidden = !settings.courseFilter;
-      matchingLabel.hidden = !settings.courseSelect || !settings.courseSelectAll;
-      exportGrades.hidden = !settings.courseExport;
-      sync.hidden = !settings.courseManualMarks;
-      stats.hidden = !settings.courseStats;
+      const hasRows = rows.length > 0;
+      const canBulk = !!bulkButton && settings.bulk && !!snapshot?.assessments?.length;
+      if (bulkButton) bulkButton.hidden = !canBulk;
+      searchLabel.hidden = !hasRows || !settings.courseSearch;
+      sortLabel.hidden = !hasRows || !settings.courseSort;
+      filterLabel.hidden = !hasRows || !settings.courseFilter;
+      matchingLabel.hidden = !hasRows || !settings.courseSelect || !settings.courseSelectAll;
+      exportGrades.hidden = !hasRows || !settings.courseExport;
+      sync.hidden = !hasRows || !settings.courseManualMarks;
+      calculatorButton.hidden = !calculator || !settings.courseCalculator;
+      stats.hidden = !hasRows || !settings.courseStats;
       if (stats.hidden) {
         statsBody.hidden = true;
         stats.setAttribute('aria-expanded', 'false');
       }
       if (!settings.courseFilter) filter.value = 'all';
       const anchor = rows[0]?.row.closest('table');
+      const fallback = !anchor && course && (!calculatorButton.hidden || canBulk)
+        && document.querySelector('main .main-header, [role="main"] .main-header, main h1, [role="main"] h1');
       if (anchor && [settings.courseSearch, settings.courseSort, settings.courseFilter, settings.courseSelect,
-        settings.courseExport, settings.courseStats, settings.courseManualMarks].some(Boolean)) {
+        settings.courseExport, settings.courseStats, settings.courseManualMarks, settings.courseCalculator, canBulk].some(Boolean)) {
         if (panel.nextElementSibling !== anchor) anchor.before(panel);
+      } else if (fallback) {
+        if (fallback.nextElementSibling !== panel) fallback.after(panel);
       } else panel.remove();
       present();
       updateStats();

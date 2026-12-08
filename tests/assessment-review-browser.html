@@ -4,8 +4,12 @@
 <title>Graded assessment review fixture</title>
 <link rel="stylesheet" href="../extension/design.css">
 <link rel="stylesheet" href="../extension/content.css">
+<style>
+  .cm-assignment__header-section { border-top: 1px solid #d8dee8; padding: 56px; }
+  @media screen and (max-width: 900px) { .cm-assignment__header-section { padding: 32px; } }
+</style>
 <header class="cm-assignment__header">
-  <div class="header-section__total-score">
+  <div class="cm-assignment__header-section header-section__total-score">
     <div class="total-score__score-breakdown">Practice assessment</div>
     <div class="score-view__actions"><button id="print">Print</button><button>Shareable link</button><button>Hide feedback</button></div>
   </div>
@@ -34,10 +38,13 @@
 </main>
 <p id="result">Running</p>
 <script src="../extension/common.js"></script>
+<script src="../extension/appearance.js"></script>
 <script src="../extension/pdf.js"></script>
 <script src="../extension/zip.js"></script>
 <script src="../extension/extraction.js"></script>
 <script src="../extension/course.js"></script>
+<script src="../extension/grade-calculator-model.js"></script>
+<script src="../extension/grade-calculator.js"></script>
 <script src="../extension/assessment-review.js"></script>
 <script>
 const fixtureURL = 'https://app.crowdmark.com/student/assessments/review-fixture';
@@ -90,10 +97,24 @@ document.querySelector('#print').onclick = () => { printClicks++; };
     const nativeParent = nativeToolbar.parentElement;
     const review = select('#cbf-assessment-tools');
     check(nativeToolbar.parentElement === nativeParent && nativeParent.nextElementSibling === review, 'native toolbar was moved');
+    const nativeStyle = getComputedStyle(nativeParent);
+    const reviewStyle = getComputedStyle(review);
+    check(reviewStyle.paddingInlineStart === nativeStyle.paddingInlineStart
+      && reviewStyle.paddingInlineEnd === nativeStyle.paddingInlineEnd, 'BetterCrowdmark toolbar does not match the native inset');
+    check(reviewStyle.paddingBlockStart === '0px' && reviewStyle.borderBlockStartWidth === '0px',
+      'BetterCrowdmark toolbar inherited extra vertical padding or a divider');
     check([...nativeToolbar.children].map(button => button.textContent).join(',') === 'Print,Shareable link,Hide feedback',
       'native actions changed');
     click('#print');
     check(printClicks === 1, 'Print handler was altered');
+    const trigger = select('#cbf-pdf-trigger');
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    check(document.activeElement.textContent === 'Original submission', 'Arrow Down did not enter the PDF menu');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    check(document.activeElement.textContent === 'Graded submission with annotations', 'End did not move to the last PDF action');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check(document.activeElement === trigger && select('#cbf-menu').hidden, 'Escape did not restore PDF menu focus');
     click('#cbf-pdf-trigger');
     check([...select('#cbf-menu').children].map(item => item.textContent).join(',') ===
       'Original submission,Graded submission with annotations', 'PDF options missing');

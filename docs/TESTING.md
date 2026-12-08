@@ -52,6 +52,16 @@ Open `tests/course-browser.html` for the course controls and `tests/course-backg
 - [ ] Export the CSV with a filter active. Inspect all native rows and check that grades are percentages, missing fields are blank, and assignment titles with quotes or formula characters are safe in a spreadsheet.
 - [ ] Open **Course statistics** and verify labels and arithmetic against the assignment rows. Check the trend when two or more graded rows have dates, and check the empty state for a course without grades.
 - [ ] Toggle each course preference in the popup. Check keyboard operation, mobile-width reflow, and cleanup after navigating to another course or assignment.
+- [ ] Open **Grade calculator** from the course toolbar. Check that no weights or scale are assumed, importing twice does not duplicate rows, and manual assessments can be added. Save and reopen the setup, then verify another course and another signed-in account show separate setups.
+- [ ] Check a weighted setup with a dropped assessment, a custom grade threshold, an unfinished final, and a named what-if scenario. Verify that estimates are labeled unofficial and that changing a scenario never changes the imported grade.
+
+## Appearance and keyboard navigation
+
+- [ ] Switch between Light, Dark, and System in the popup. Change the system theme with an open Crowdmark tab and confirm System follows it. Reload to verify preferences persist.
+- [ ] On a course and a graded assignment, toggle higher contrast, compact lists, interface text size, and reduced motion independently. Verify larger text wraps and controls have clear focus indicators.
+- [ ] Compare original handwritten work, transparent diagrams, MathJax notation, and instructor annotation layers in light and dark. Their rendering should match. Check an unrelated tab for style leakage.
+- [ ] Tab to **Skip to assignments** on a course and confirm it focuses the first matching link. Open a graded PDF menu with Arrow Down, navigate with arrows or Home/End, and restore focus with Escape.
+- [ ] Reveal the feedback tooltip with pointer hover and keyboard focus, move the pointer onto it, then dismiss with Escape while focus remains on the toggle.
 
 ## Local data
 
@@ -73,7 +83,7 @@ Open `tests/study-browser.html` in Chromium for the synthetic disclosure and nav
 - [ ] On native Courses, a course detail, an ungraded assignment, and a graded assessment, verify the original header, lists, sidebar (where present), and navigation still work. Confirm the BetterCrowdmark disclosure starts closed and appears only beside the matching page header.
 - [ ] Open a graded assessment and expand BetterCrowdmark question history. Confirm only that assessment's question grades appear and no history disclosure appears on an ungraded page without the native score toolbar.
 - [ ] Confirm that the BetterCrowdmark row is adjacent to Print, Shareable link and Hide feedback and leaves their native section intact.
-- [ ] Compare the BetterCrowdmark actions with native Print at wide and narrow widths. Confirm matching link color, 15px text at weight 510, 24px line height and 8px icon spacing. Check that the Bookmark icon fills when saved and the course's Bulk download PDFs action uses the same link-button styling.
+- [ ] Compare the BetterCrowdmark assessment actions with native Print at wide and narrow widths. Confirm matching link color, 15px text at weight 510, 24px line height and 8px icon spacing. On course pages, confirm Bulk download PDFs uses the same filled button style as Performance report.
 - [ ] Check the shared color palette in the popup, feedback cards, PDF menu, bulk dialog and sidebar settings. Confirm keyboard focus, addressed feedback, and error states remain easy to distinguish.
 - [ ] Open the popup on Courses, a course, a graded assessment, an ungraded assignment, and an unrelated tab. Verify the detected page name, connection and sync states, and that only available actions are shown. Bulk download should open the native course's BetterCrowdmark dialog. On a graded assessment, check Feedback, PDF, and Bookmark against their on-page controls.
 - [ ] Check the version against the manifest, open Settings from the header, adjust appearance, and verify the GitHub and issue links. Check that controls stay readable at 500px and at narrow widths.

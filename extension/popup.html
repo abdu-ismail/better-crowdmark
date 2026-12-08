@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BetterCrowdmark</title>
   <link rel="stylesheet" href="design.css">
+  <link rel="stylesheet" href="appearance.css">
   <link rel="stylesheet" href="popup.css">
   <script src="common.js" defer></script>
+  <script src="appearance.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
 <body class="cbf-ui cbf-popup">
@@ -57,6 +59,14 @@
       </section>
       <section class="cbf-popup-card" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading">Appearance</h2>
+        <label class="cbf-theme-row"><span>Theme</span>
+          <select data-setting="appearance"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>
+        </label>
+        <label class="check-row"><span>Higher contrast</span><input type="checkbox" data-setting="highContrast"></label>
+        <label class="check-row"><span>Reduce motion</span><input type="checkbox" data-setting="reduceMotion"></label>
+        <label class="check-row"><span>Compact assignment lists</span><input type="checkbox" data-setting="compactAssignments"></label>
+        <label class="check-row"><span>Keyboard enhancements</span><input type="checkbox" data-setting="focusHighlights"></label>
+        <label class="range-row"><span>Interface text size</span><output id="text-scale-value" aria-hidden="true"></output><input aria-label="Interface text size" type="range" data-setting="textScale" min="100" max="130" step="5"></label>
         <label class="range-row"><span>Annotation width</span><output id="width-value" aria-hidden="true"></output><input aria-label="Annotation width" type="range" data-setting="annotationWidth" min="25" max="45"></label>
         <label class="range-row"><span>Comment text size</span><output id="size-value" aria-hidden="true"></output><input aria-label="Comment text size" type="range" data-setting="fontSize" min="12" max="20"></label>
       </section>
@@ -76,6 +86,7 @@
         <label class="check-row"><span>Download selected assignments</span><input type="checkbox" data-setting="courseSelectedDownload"></label>
         <label class="check-row"><span>Course grades CSV</span><input type="checkbox" data-setting="courseExport"></label>
         <label class="check-row"><span>Course statistics</span><input type="checkbox" data-setting="courseStats"></label>
+        <label class="check-row"><span>Grade calculator</span><input type="checkbox" data-setting="courseCalculator"></label>
       </details>
       <p>Clear cached grades, feedback keywords, bookmarks, corrections, and preferences on this device.</p>
       <div class="cbf-popup-actions">

@@ -1,0 +1,162 @@
+/* Theme only student chrome. Submission canvases, report graphics, and their overlays keep native styles. */
+html[data-cbf-dark] {
+  --cbf-ink: #eff4fb;
+  --cbf-muted: #c0cddd;
+  --cbf-canvas: #111923;
+  --cbf-surface: #1a2633;
+  --cbf-line: #52687e;
+  --cbf-control-line: #8197ad;
+  --cbf-brand: #9ddcf4;
+  --cbf-brand-hover: #c7edff;
+  --cbf-brand-soft: #273d50;
+  --cbf-primary-bg: #a9e4fa;
+  --cbf-primary-hover: #d4f2ff;
+  --cbf-primary-ink: #12202a;
+  --cbf-tooltip-bg: #e9f2ff;
+  --cbf-tooltip-ink: #172331;
+  --cbf-danger: #ffbcb8;
+  --cbf-danger-line: #f69b94;
+  --cbf-danger-notice-line: #ab6864;
+  --cbf-danger-soft: #422929;
+  --cbf-shadow: 0 12px 30px rgb(0 0 0 / .38);
+}
+html[data-cbf-contrast] {
+  --cbf-ink: #11242d;
+  --cbf-muted: #304750;
+  --cbf-control-line: #415761;
+  --cbf-brand: #005478;
+}
+html[data-cbf-dark][data-cbf-contrast] {
+  --cbf-ink: #fff;
+  --cbf-muted: #e1ecfa;
+  --cbf-control-line: #b3c6d9;
+  --cbf-brand: #c1edff;
+}
+html[data-cbf-dark] .cbf-ui { color-scheme: dark; }
+html[data-cbf-dark] .cbf-course-controls {
+  --cbf-course-line: #4e4e4e;
+  --cbf-course-link: var(--cbf-brand);
+}
+html[data-cbf-dark][data-cbf-contrast] .cbf-course-controls { --cbf-course-line: #777; }
+html[data-cbf-dark] .cbf-course-fields :is(input[type="search"], select):focus-visible {
+  outline-color: var(--cbf-ink);
+}
+html[data-cbf-contrast]:not([data-cbf-dark]) .cbf-course-controls { --cbf-course-link: var(--cbf-brand); }
+html[data-cbf-dark] .cbf-course-grade-indicator[data-tone="middle"] { background: #e0c898; }
+
+@media screen {
+html:is([data-cbf-page="course"], [data-cbf-page="index"])[data-cbf-dark] body {
+  background-color: var(--cbf-canvas);
+}
+html:is([data-cbf-page="course"], [data-cbf-page="index"])[data-cbf-dark]
+  :is(#cbf-course-controls, #cbf-study .cbf-study-body) {
+  background-color: var(--cbf-canvas);
+  border-color: var(--cbf-canvas);
+}
+html[data-cbf-page][data-cbf-dark] :is(.main-topbar, .student-sidenav, .account-menu__dropdown,
+  .cm-assignment__header-top-content, .header-section__total-score, #cbf-assessment-tools) {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-line);
+}
+html[data-cbf-page="course"][data-cbf-dark] main table:has(> tbody a[href*="/student/assessments/"]) {
+  background-color: var(--cbf-canvas);
+}
+html[data-cbf-page="course"][data-cbf-dark] main table:has(> tbody a[href*="/student/assessments/"]) :is(thead, tbody, tr, th, td) {
+  background-color: var(--cbf-canvas);
+  border-color: var(--cbf-line);
+}
+html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main
+  :is(.student-panel, .student-courses-upcoming-due, .courses-list) {
+  background-color: var(--cbf-surface);
+  color: var(--cbf-ink);
+}
+html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main .callout--info {
+  background-color: var(--cbf-brand-soft);
+  border-color: var(--cbf-line);
+  color: var(--cbf-ink);
+}
+html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main
+  :is(.callout--info a, .callout--info .feather, .student-courses-upcoming-due__empty .feather) {
+  color: var(--cbf-brand);
+}
+html[data-cbf-page="index"][data-cbf-dark] main table:has(> tbody a[href*="/student/courses/"]) :is(th, td) {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-line);
+}
+html[data-cbf-page]:is([data-cbf-dark], [data-cbf-contrast]) :is(.main-topbar, .student-sidenav,
+  .cm-assignment__header-top-content, .header-section__total-score) :is(h1, h2, .main-topbar__breadcrumb div,
+  .account-menu__trigger, .account-menu__trigger .feather, .total-score__total-points, .student-sidenav__heading) {
+  color: var(--cbf-ink);
+}
+html[data-cbf-page]:is([data-cbf-dark], [data-cbf-contrast]) :is(.main-topbar, .student-sidenav,
+  .main-header, .cm-assignment__header-top-content, .header-section__total-score, #cbf-assessment-tools) :is(a:not(.button), button.link--button, .cbf-sidebar-trigger) {
+  color: var(--cbf-brand);
+}
+html[data-cbf-page="course"][data-cbf-dark] :is(.main-header a.button[href$="/performance"], #cbf-bulk) {
+  color: var(--cbf-primary-ink);
+  background-color: var(--cbf-primary-bg);
+}
+html[data-cbf-page="course"][data-cbf-dark] :is(.main-header a.button[href$="/performance"], #cbf-bulk):is(:hover, :focus-visible) {
+  background-color: var(--cbf-primary-hover);
+}
+html:is([data-cbf-page="course"], [data-cbf-page="index"]):is([data-cbf-dark], [data-cbf-contrast]) main
+  :is(.main-header h1, h2, .main-header__subheading, .student-courses-upcoming-due__empty,
+  .student-courses-upcoming-due__course, .student-courses-upcoming-due__status) {
+  color: var(--cbf-ink);
+}
+html[data-cbf-page="course"]:is([data-cbf-dark], [data-cbf-contrast]) main
+  table:has(> tbody a[href*="/student/assessments/"]) :is(th, td, time, small, .assessment-status),
+html[data-cbf-page="index"]:is([data-cbf-dark], [data-cbf-contrast]) main
+  table:has(> tbody a[href*="/student/courses/"]) :is(th, td, time) { color: var(--cbf-ink); }
+html:is([data-cbf-page="course"], [data-cbf-page="index"]):is([data-cbf-dark], [data-cbf-contrast]) main
+  a:not(.button):is([href*="/student/courses/"], [href*="/student/assessments/"]) { color: var(--cbf-brand); }
+html[data-cbf-page][data-cbf-dark] .header-section__total-score .total-score__score-percentage,
+html[data-cbf-page="course"][data-cbf-dark] main table:has(> tbody a[href*="/student/assessments/"]) .u-success-text {
+  color: #8ce1b4;
+}
+html[data-cbf-page][data-cbf-dark] :is(.student-sidenav__link, .student-sidenav__help-link):is(:hover, :focus-visible, .active),
+html[data-cbf-page][data-cbf-dark] :is(.main-topbar, .header-section__total-score) button.link--button:hover {
+  background-color: var(--cbf-brand-soft);
+}
+html[data-cbf-compact][data-cbf-page="course"] main table:has(> tbody a[href*="/student/assessments/"]) > tbody > tr > td {
+  padding-block: 5px;
+}
+html[data-cbf-page][data-cbf-text-scale] :is(.main-topbar a, .main-topbar__breadcrumb div, .student-sidenav__link,
+  .student-sidenav__help-link, .header-section__total-score .score-view__actions button, .cbf-toolbar-action,
+  #cbf-course-controls) {
+  font-size: calc(15px * var(--cbf-text-factor));
+  line-height: 1.5;
+}
+html[data-cbf-page][data-cbf-text-scale] .student-sidenav__link { white-space: normal; overflow-wrap: anywhere; }
+html[data-cbf-page="course"][data-cbf-text-scale] main table:has(> tbody a[href*="/student/assessments/"]) :is(th, td) {
+  font-size: calc(15px * var(--cbf-text-factor));
+}
+html[data-cbf-focus] :is(.cbf-ui, .main-topbar, .student-sidenav, .main-header, .cm-assignment__header)
+  :is(a, button, input, select, summary, [tabindex]):focus-visible,
+html[data-cbf-page="course"][data-cbf-focus] main table:has(> tbody a[href*="/student/assessments/"]) :is(a, input):focus-visible {
+  outline: 2px solid var(--cbf-brand);
+  outline-offset: 3px;
+}
+html[data-cbf-reduced-motion] { scroll-behavior: auto !important; }
+html[data-cbf-reduced-motion] :is(.cbf-ui, #cbf-assessment-tools, .main-wrapper, .main-topbar,
+  .student-sidenav, .main-header, .header-section__total-score),
+html[data-cbf-reduced-motion] :is(.cbf-ui, #cbf-assessment-tools, .main-topbar,
+  .student-sidenav, .main-header, .header-section__total-score) * {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-cbf-reduced-motion] .cbf-ui .cbf-spinner,
+html[data-cbf-reduced-motion] #cbf-sidebar-settings .toggle-switch__switch::after { animation: none; transition: none; }
+}
+.cbf-course-skip:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (forced-colors: active) {
+  html[data-cbf-focus] :focus-visible { outline-color: Highlight; }
+}

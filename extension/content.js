@@ -17,13 +17,14 @@
     icon.append(path);
     return icon;
   }
-  function toolbarButton(text, onClick, iconPath) {
+  function toolbarButton(text, onClick, iconPath, style = 'link--button feather-icon cbf-toolbar-action') {
     const control = button('', onClick);
-    control.className = 'link--button feather-icon cbf-toolbar-action';
+    control.className = style;
     control.append(featherIcon(iconPath), document.createTextNode(text));
     return control;
   }
   let settings={...CBFCommon.defaults}, sideOn=true, busy=false, signature='', currentURL='', cached=[], corrections={}, bookmarks={};
+  const appearance = CBFAppearance.create(document);
   const assessment=()=>CBFCommon.assessmentURL(location.href);
   const keyFor=(p,c,i)=>CBFCommon.commentKey(assessment()||location.href,p,c,i);
   function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();if (!settings.courseManualMarks) gradeJob?.controller.abort();}
@@ -64,7 +65,12 @@
   let courseNodeId = 0;
   const courseScope = () => JSON.stringify([CBFCommon.courseURL(location.href), CBFCachePage.identity()]);
   const courseGroups = () => $$('main table > tbody, [role="main"] table > tbody');
-  const courseTools = CBFCourse.create({ sortRows: sortCourseBookmarks, openBulk, saveBlob, syncGrades });
+  const calculator = CBFGradeCalculator.create(localMessage);
+  const bulkButton = toolbarButton('Bulk download PDFs', () => openBulk(),
+    'M3 7h7l2 2h9v10H3z M6 4h12', 'button feather-icon');
+  bulkButton.id = 'cbf-bulk';
+  bulkButton.setAttribute('aria-haspopup', 'dialog');
+  const courseTools = CBFCourse.create({ sortRows: sortCourseBookmarks, openBulk, saveBlob, syncGrades, calculator, bulkButton });
 
   function courseViewKey() {
     if (!CBFCommon.courseURL(location.href)) return '';
@@ -277,6 +283,7 @@
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== chrome.runtime.id || message?.type !== 'CBF_STUDY_CLOSE') return;
     if (!CBFCommon.courseURL(location.href)) return;
+    calculator.clear();
     gradeJob?.controller.abort();
     courseCache.clear();
     refreshCourse();
@@ -348,16 +355,8 @@
   const tooltip = el('span', 'Switch between side cards and Crowdmark’s original comment bubbles.', 'cbf-tooltip');
   tooltip.id = 'cbf-side-tip';
   tooltip.setAttribute('role', 'tooltip');
-  toggle.setAttribute('aria-describedby', tooltip.id);
   help.append(toggle, tooltip);
-  help.addEventListener('pointerleave', () => delete help.dataset.dismissed);
-  help.addEventListener('focusout', () => delete help.dataset.dismissed);
-  help.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !help.hasAttribute('data-dismissed')) {
-      help.dataset.dismissed = '';
-      event.stopPropagation();
-    }
-  });
+  CBFAppearance.tooltip(help, toggle, tooltip);
 
   const copy = button('Copy all', () => assessmentReview.copyFeedback());
   const close = button('Close', () => setPanel(false, true));
@@ -480,8 +479,7 @@
           p.page.addEventListener('blur', () => p.page.removeAttribute('tabindex'), { once: true });
         }
         p.page.focus({ preventScroll: true });
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        p.page.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+        p.page.scrollIntoView({ block: 'center', behavior: appearance.reduced() ? 'instant' : 'smooth' });
       });
       jump.className = 'cbf-button';
       jump.dataset.cbfFocus = key + ':page';
@@ -492,6 +490,7 @@
   }
 
   function refresh() {
+    appearance.update(settings, CBFCommon.studyRoute(location.href)?.type);
     const nativeToolbar = assessment() && $('.score-view__actions');
     const rawPages = extractedPages();
     const data = collect(rawPages);
@@ -503,12 +502,13 @@
     } else if (settings.pdf && submissionReview) {
       if (assessmentTools.nextElementSibling !== submissionReview) submissionReview.before(assessmentTools);
     } else assessmentTools.remove();
+    assessmentTools.classList.toggle('cm-assignment__header-section',
+      !!toolbarAnchor?.classList.contains('cm-assignment__header-section'));
     assessmentTools.classList.toggle('cbf-submission-tools', !!submissionReview && !nativeToolbar);
     const hasAnnotations = !!nativeToolbar && data.some(page =>
       page.comments.length || CBFExtract.annotationLayers(page.page).length);
     installExport(hasSubmission, hasAnnotations, !!nativeToolbar);
     installBookmark(nativeToolbar);
-    installBulk();
     refreshCourse();
     installSidebarSettings();
     if (location.href !== currentURL) {
@@ -851,21 +851,6 @@
     return [...seen.values()];
   }
 
-  function installBulk() {
-    const old = $('#cbf-bulk');
-    if (!settings.bulk || !CBFCommon.courseURL(location.href) || !courseLinks().length) {
-      old?.remove();
-      return;
-    }
-    const heading = $('main h1, [role=main] h1');
-    if (!heading || old) return;
-    const control = toolbarButton('Bulk download PDFs', () => openBulk(),
-      'M3 7h7l2 2h9v10H3z M6 4h12');
-    control.id = 'cbf-bulk';
-    control.setAttribute('aria-haspopup', 'dialog');
-    heading.after(control);
-  }
-
   async function decodeBase64(base64) {
     if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
     const raw = atob(base64);
@@ -1052,21 +1037,40 @@
     const menu = el('div', '', 'cbf-ui');
     menu.id = 'cbf-menu';
     menu.hidden = true;
-    const trigger = toolbarButton(graded && !withFeedback ? 'Download original PDF' : 'Download PDF', () => {
+    function openOptions(focus) {
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      if (focus) menu.querySelector('button')?.focus();
+    }
+    const trigger = toolbarButton(graded && !withFeedback ? 'Download original PDF' : 'Download PDF', event => {
       if (busy || bulkController) return;
       if (!withFeedback) {
         download(false, trigger);
       } else if (!menu.hidden) {
         hideExportMenu();
       } else {
-        menu.hidden = false;
-        trigger.setAttribute('aria-expanded', 'true');
+        openOptions(settings.focusHighlights && event.detail === 0);
       }
     }, 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
     trigger.id = 'cbf-pdf-trigger';
     if (withFeedback) {
       trigger.setAttribute('aria-controls', menu.id);
       trigger.setAttribute('aria-expanded', 'false');
+      trigger.addEventListener('keydown', event => {
+        if (!settings.focusHighlights || event.key !== 'ArrowDown' || busy || bulkController) return;
+        event.preventDefault();
+        openOptions(true);
+      });
+      menu.addEventListener('keydown', event => {
+        if (!settings.focusHighlights || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        const options = [...menu.querySelectorAll('button:not(:disabled)')];
+        if (!options.length) return;
+        const index = options.indexOf(document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+          : (options.length + index + (event.key === 'ArrowDown' ? 1 : -1)) % options.length;
+        event.preventDefault();
+        options[next].focus();
+      });
     }
     for (const feedback of withFeedback ? [false, true] : []) {
       const option = button(feedback ? 'Graded submission with annotations' : 'Original submission', () => {
@@ -1146,7 +1150,7 @@
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
-      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,.cbf-review-dialog,#cbf-sidebar-settings,#cbf-study,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark,#cbf-course-controls,.cbf-course-grade,.cbf-course-select');
+      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,.cbf-review-dialog,#cbf-sidebar-settings,#cbf-study,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark,#cbf-course-controls,#cbf-grade-calculator,.cbf-course-grade,.cbf-course-select');
     }
   });
 })();

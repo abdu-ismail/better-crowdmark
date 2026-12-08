@@ -6,6 +6,10 @@
   gap: 8px 12px;
 }
 #cbf-assessment-tools { margin-block: 8px 12px; }
+#cbf-assessment-tools.cm-assignment__header-section {
+  padding-block: 0;
+  border-block-start: 0;
+}
 #cbf-assessment-tools.cbf-submission-tools { justify-content: flex-start; margin-block: 12px 4px; }
 
 #cbf-assessment-tools[hidden], #cbf-assessment-tools [hidden] { display: none; }
@@ -50,6 +54,58 @@ button.link--button.cbf-toolbar-action {
 .cbf-review-list small { display: block; color: var(--cbf-muted); }
 .cbf-review-body [role="status"]:empty { display: none; }
 .cbf-question-highlight { outline: 2px solid var(--cbf-brand); outline-offset: 3px; }
+.cbf-calculator {
+  width: min(48rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 3vw, 24px);
+  overflow: auto;
+  border: 1px solid var(--cbf-line);
+  border-radius: var(--cbf-radius-lg);
+  background: var(--cbf-surface);
+  box-shadow: var(--cbf-shadow);
+}
+.cbf-calculator::backdrop { background: rgb(35 57 67 / .55); }
+.cbf-calculator :is(h2, h3, p, dl) { margin-block: 0 6px; }
+.cbf-calculator h2 { font-size: 1.2rem; }
+.cbf-calculator h3, .cbf-calculator summary { font-size: 1rem; font-weight: 600; }
+.cbf-calculator summary { cursor: pointer; }
+.cbf-calculator-header, .cbf-calculator-buttons, .cbf-calculator-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.cbf-calculator-header { justify-content: space-between; align-items: center; }
+.cbf-calculator-fields + .cbf-calculator-fields { margin-block-start: 8px; }
+.cbf-calculator-fields label { flex: 1 1 100px; display: grid; gap: 3px; min-width: 0; }
+.cbf-calculator-assessment label:first-child { flex-basis: 180px; }
+.cbf-calculator-fields :is(input, select) {
+  min-height: 34px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--cbf-line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: var(--cbf-ink);
+  background: var(--cbf-surface);
+  font: inherit;
+}
+.cbf-calculator .cbf-button { min-height: 34px; }
+.cbf-calculator input[readonly] { background: var(--cbf-canvas); }
+.cbf-calculator input[aria-invalid="true"] { border-color: var(--cbf-danger); }
+.cbf-calculator-form > *, .cbf-calculator-assessment { margin-block-start: 12px; }
+.cbf-calculator-section { border-block-start: 1px solid var(--cbf-line); padding-block-start: 10px; }
+.cbf-calculator-section .cbf-calculator-fields + .cbf-button,
+.cbf-calculator-section > div + .cbf-button { margin-block-start: 8px; }
+.cbf-calculator-results { padding: 10px 12px; background: var(--cbf-canvas); border-radius: 6px; }
+.cbf-calculator-results dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+.cbf-calculator-results dd { margin: 0; max-inline-size: 28ch; text-align: end; font-weight: 600; }
+.cbf-calculator-status:not(:empty) { margin-block-start: 8px; }
+@media (max-width: 500px) {
+  .cbf-calculator-results dl { grid-template-columns: 1fr; }
+  .cbf-calculator-results dd { margin-block-end: 4px; text-align: start; }
+}
+@media print { .cbf-calculator { display: none !important; } }
 #cbf-bookmark[aria-pressed="true"] .feather { fill: currentColor; }
 a:has(> .cbf-course-bookmark) {
   position: relative;
@@ -66,7 +122,7 @@ a > .cbf-course-bookmark {
   height: 15px;
   fill: currentColor;
 }
-#cbf-bulk { margin-block: 4px 12px; }
+#cbf-bulk { justify-self: end; }
 .cbf-worker-label { padding: 8px 16px; color: var(--cbf-brand-hover); background: var(--cbf-brand-soft); }
 
 @media screen {
@@ -133,7 +189,18 @@ a > .cbf-course-bookmark {
 .cbf-course-fields:not(:has(> :not([hidden]))),
 .cbf-course-actions:not(:has(.cbf-course-select-all:not([hidden]), button:not([hidden]))),
 .cbf-course-links:not(:has(button:not([hidden]))) { display: none; }
-.cbf-course-select-all { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.cbf-course-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 5px;
+  color: var(--cbf-ink);
+  cursor: pointer;
+}
+.cbf-course-select-all input[type="checkbox"] {
+  inline-size: 24px;
+  block-size: 24px;
+}
 .cbf-course-links { margin-inline-start: auto; }
 .cbf-course-controls button.cbf-course-action {
   display: inline-flex;
@@ -162,7 +229,7 @@ a > .cbf-course-bookmark {
 .cbf-course-stats-trigger[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
 .cbf-course-status { color: var(--cbf-muted); font-size: .875em; }
 .cbf-course-status:empty { display: none; }
-.cbf-course-select { margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--cbf-brand); }
+.cbf-course-select { width: 24px; height: 24px; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--cbf-brand); }
 .cbf-course-percentage { display: block; }
 .cbf-course-breakdown {
   display: grid;
@@ -413,17 +480,6 @@ body.cbf-side-on .cbf-page-with-side .cm-comment:not(:focus-within) { opacity: 0
 }
 
 @media (max-width: 520px) {
-  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .header-section__total-score > #cbf-assessment-tools,
-  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .score-view__actions {
-    grid-column: 1;
-    justify-self: start;
-  }
-  .header-section__total-score:has(> #cbf-assessment-tools:not([hidden])) > .total-score__score-breakdown {
-    grid-row: auto;
-  }
   #cbf-assessment-tools {
     justify-content: flex-start;
   }

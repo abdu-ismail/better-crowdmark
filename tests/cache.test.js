@@ -394,6 +394,77 @@ test('study tools derive account and scope from the live tab', async () => {
   assert.equal(Object.hasOwn(saved.corrections, assessment + '|abc'), true);
 });
 
+test('appearance choices save independently and invalid values do not replace them', async () => {
+  require('../extension/common.js');
+  const popupURL = 'chrome-extension://fixture/popup.html';
+  const storage = {};
+  let listener;
+  const context = vm.createContext({
+    CBFCommon,
+    chrome: {
+      runtime: { id: 'fixture', getURL: () => popupURL, onMessage: { addListener: fn => { listener = fn; } } },
+      storage: { local: {
+        get: async key => ({ [key]: storage[key] }),
+        set: async fields => Object.assign(storage, fields),
+        remove: async key => { delete storage[key]; }
+      } }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const sender = { id: 'fixture', url: popupURL };
+  const update = (key, value, type = 'CBF_CACHE_PREF') =>
+    new Promise(resolve => listener({ type, key, value }, sender, resolve));
+  assert.equal((await update('appearance', 'dark')).ok, true);
+  assert.equal((await update('compactAssignments', true)).ok, true);
+  assert.equal((await update('textScale', 125)).ok, true);
+  assert.equal((await update('appearance', 'night')).ok, false);
+  assert.equal((await update('textScale', 1250)).ok, false);
+  assert.equal((await update('compactAssignments', false)).ok, true);
+  assert.deepEqual({ ...storage.settings }, { appearance: 'dark', compactAssignments: false, textScale: 125 });
+  assert.equal((await update(null, null, 'CBF_CACHE_RESET_PREFS')).ok, true);
+  assert.equal(storage.settings, undefined);
+});
+
+test('grade calculator setups are scoped to the live course and account and reject stale saves', async () => {
+  require('../extension/common.js');
+  require('../extension/grade-calculator-model.js');
+  const origin = 'https://app.crowdmark.com';
+  const course = origin + '/student/courses/practice';
+  const alternate = origin + '/student/courses/alternate';
+  const tab = { id: 4, windowId: 7, active: true, url: course };
+  const stored = {};
+  let listener, account = student;
+  const context = vm.createContext({
+    URL, CBFCommon, CBFGradeCalculatorModel, CBFCacheModel: model,
+    chrome: {
+      runtime: { id: 'fixture', onMessage: { addListener: fn => { listener = fn; } } },
+      storage: { local: { get: async key => ({ [key]: stored[key] }), set: async fields => Object.assign(stored, fields) } },
+      tabs: { get: async () => ({ ...tab }), sendMessage: async () => ({ url: tab.url, student: account }) }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const sender = { id: 'fixture', origin, frameId: 0, tab: { id: tab.id } };
+  const send = (fields, from = sender) => new Promise(resolve => listener({
+    type: 'CBF_GRADE_CALCULATOR', action: 'read', course: tab.url, ...fields
+  }, from, resolve));
+  assert.equal((await send({ course: alternate })).ok, false);
+  assert.equal((await send({}, { ...sender, frameId: 1 })).ok, false);
+  assert.equal((await send()).revision, 0);
+  const config = { categories: [{ id: 'term', name: 'Term work', weight: 100, drop: 1 }], secretField: 'discard' };
+  assert.equal((await send({ action: 'save', revision: 0, config })).revision, 1);
+  assert.equal((await send({ action: 'save', revision: 0, config })).conflict, true);
+  const read = await send();
+  assert.equal(read.config.categories[0].drop, 1);
+  assert.equal(read.config.secretField, undefined);
+  tab.url = alternate;
+  assert.equal((await send()).config, undefined);
+  tab.url = course;
+  account = 'f'.repeat(64);
+  assert.equal((await send()).config, undefined);
+  account = student;
+  assert.equal((await send()).revision, 1);
+});
+
 test('verified course marks save exact weighting under the course and account', async () => {
   require('../extension/common.js');
   const origin = 'https://app.crowdmark.com';
