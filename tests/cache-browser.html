@@ -11,7 +11,7 @@
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   const make = (student, earned, capturedAt) => ({
     student, kind: 'assessment', id: 'sample', metadata: { name: 'Practice' }, capturedAt,
-    questions: [{ key: 'q1', name: 'Question 1', earned, possible: 10 }],
+    questions: [{ key: 'q1', name: 'Question 1', percentage: earned * 10 }],
     feedbackKeys: [student + ':' + hash]
   });
   const originalPut = IDBObjectStore.prototype.put;
@@ -33,9 +33,16 @@
   await CBFCacheDB.save([make(first, 3, now - 1)], now, now + 3);
   const a = await CBFCacheDB.status(first, [hash], now + 3, 'sample');
   const b = await CBFCacheDB.status(second, [hash], now + 3, 'sample');
-  check(a.history[0].grades.map(grade => grade.earned).join() === '5,9', 'history or ordering');
-  check(b.history[0].grades.map(grade => grade.earned).join() === '2', 'student separation');
+  check(a.history[0].grades.map(grade => grade.percentage).join() === '50,90', 'history or ordering');
+  check(b.history[0].grades.map(grade => grade.percentage).join() === '20', 'student separation');
   check(a.matches.length === 1 && a.lastSync === now + 2, 'index or timestamp');
+  await CBFCacheDB.save([
+    { ...make(first, 4, now + 3), id: 'course-a-assessment', courseId: 'course-a' },
+    { ...make(first, 8, now + 3), id: 'course-b-assessment', courseId: 'course-b' }
+  ], now + 3, now + 3);
+  const course = await CBFCacheDB.status(first, [hash], now + 3, null, true, 'course-a');
+  check(course.overview.map(row => row.id).join() === 'course-a-assessment', 'course overview scope');
+  check(course.matches.map(row => row.id).join() === 'course-a-assessment', 'course feedback search scope');
   const expired = await CBFCacheDB.status(first, [hash], now + CBFCacheModel.MAX_AGE + 3, 'sample');
   check(!expired.count && !expired.lastSync && !expired.history.length, 'expiry');
   await CBFCacheDB.clear(now + 4);

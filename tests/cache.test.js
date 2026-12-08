@@ -25,7 +25,9 @@ function fixture(earned) {
 test('projection stores only allowed fields and scopes feedback keys', () => {
   const [record] = model.records(fixture(4), route, student);
   assert.equal(record.id, 'quiz-1');
-  assert.deepEqual(record.metadata.score, { earned: 4, possible: 10 });
+  assert.equal(record.metadata.percentage, 40);
+  assert.deepEqual(record.metadata.weighting, { points: 10, percentage: 40 });
+  assert.equal(Object.hasOwn(record.metadata, 'score'), false);
   assert.deepEqual(record.feedbackKeys, [student + ':' + 'b'.repeat(64)]);
   assert.doesNotMatch(JSON.stringify(record), /Private fixture|Example TA|https:|Ignored/);
   assert.notEqual(model.records(fixture(4), route, 'c'.repeat(64))[0].feedbackKeys[0], record.feedbackKeys[0]);
@@ -43,7 +45,7 @@ test('course summaries deduplicate and preserve assessment details', () => {
   assert.equal(merged.courseId, 'course-1');
   assert.equal(merged.history[0].grades.length, 1);
   assert.deepEqual(merged.feedbackKeys, original.feedbackKeys);
-  assert.equal(merged.metadata.score.earned, 4);
+  assert.equal(merged.metadata.percentage, 40);
 });
 
 test('history deduplicates repeats, keeps changes, and expires or evicts old samples', () => {
@@ -53,9 +55,9 @@ test('history deduplicates repeats, keeps changes, and expires or evicts old sam
   assert.equal(record.history[0].grades.length, 1);
   for (let i = 5; i <= 15; i++) record = model.merge(record, next(i), baseline + i);
   assert.equal(record.history[0].grades.length, 8);
-  assert.equal(record.history[0].grades.at(-1).earned, 15);
+  assert.equal(record.history[0].grades.at(-1).percentage, 150);
   const expired = model.merge(record, next(7), baseline + model.MAX_AGE + 16);
-  assert.deepEqual(expired.history[0].grades.map(grade => grade.earned), [7]);
+  assert.deepEqual(expired.history[0].grades.map(grade => grade.percentage), [70]);
 });
 
 test('feedback terms are normalized, deduplicated and bounded', () => {
@@ -66,7 +68,7 @@ test('feedback terms are normalized, deduplicated and bounded', () => {
 test('schema migrates existing records by adding the feedback index in place', () => {
   require('../extension/cache-db.js');
   const events = [];
-  const records = { createIndex: (...args) => events.push(args) };
+  const records = { createIndex: (...args) => events.push(args), openCursor: () => ({ result: null }) };
   const db = { createObjectStore: name => { events.push(name); return records; } };
   const tx = { objectStore: () => records };
   globalThis.CBFCacheDB.upgrade(db, tx, 0);
@@ -77,6 +79,115 @@ test('schema migrates existing records by adding the feedback index in place', (
   assert.deepEqual(events, [['feedback', 'feedbackKeys', { multiEntry: true }]]);
 });
 
+test('version three converts existing grades in place while preserving history and account scope', () => {
+  require('../extension/cache-db.js');
+  const course = { student, kind: 'course', id: 'course-1', metadata: { name: 'Practice course' } };
+  const previous = { student, kind: 'assessment', id: 'quiz-1', courseId: course.id, updatedAt: baseline,
+    metadata: { name: 'Practice quiz', percentage: 63, score: { earned: 7.5, possible: 12 } },
+    feedbackKeys: [student + ':' + 'b'.repeat(64)], history: [{ key: 'q1', name: 'Question 1', grades: [
+      { earned: 2, possible: 8, at: baseline - 2 }, { earned: 4, possible: null, at: baseline - 1 }
+    ] }] };
+  const receipt = { student: 'd'.repeat(64), kind: 'assessment', id: previous.id,
+    metadata: { name: 'Another account', percentage: 25, score: null }, history: [] };
+  const request = {};
+  const updated = [];
+  let visited = 0;
+  globalThis.CBFCacheDB.upgrade({}, { objectStore: () => ({ openCursor: () => request }) }, 2);
+  for (const value of [course, previous, receipt]) {
+    request.result = { value, update: record => updated.push(record), continue: () => { visited++; } };
+    request.onsuccess();
+  }
+  request.result = null;
+  request.onsuccess();
+  assert.equal(visited, 3);
+  assert.equal(updated.length, 2);
+  assert.deepEqual(updated[0], {
+    ...previous, metadata: { name: 'Practice quiz', percentage: 63, weighting: { points: 12, percentage: 62.5 } },
+    history: [{ key: 'q1', name: 'Question 1', grades: [
+      { percentage: 25, at: baseline - 2 }, { percentage: null, pointsEarned: 4, at: baseline - 1 }
+    ] }]
+  });
+  assert.deepEqual(updated[1], { ...receipt, metadata: { name: 'Another account', percentage: 25, weighting: null } });
+  assert.deepEqual(model.migrateGrades(updated[0]), updated[0]);
+});
+
+test('course filtering applies to cache overview and feedback matches before limiting results', async () => {
+  const term = 'fixture-term';
+  const records = Array.from({ length: 25 }, (_, index) => ({
+    id: 'other-' + index, kind: 'assessment', courseId: 'other', updatedAt: 100 + index,
+    metadata: { name: 'Other course assessment' }
+  }));
+  records.push({ id: 'practice', kind: 'assessment', courseId: 'current', updatedAt: 50,
+    metadata: { name: 'Current course assessment' } });
+  function request(result) {
+    const operation = { result };
+    queueMicrotask(() => operation.onsuccess());
+    return operation;
+  }
+  const db = { transaction: () => {
+    const transaction = { objectStore: () => ({ index: name => ({ getAll: key => {
+      assert.equal(key, name === 'student' ? student : student + ':' + term);
+      return request(records);
+    } }) }) };
+    setImmediate(() => transaction.oncomplete());
+    return transaction;
+  } };
+  const context = vm.createContext({ indexedDB: { open: () => request(db) }, CBFCacheModel: model });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-db.js'), 'utf8'), context);
+  const result = await context.CBFCacheDB.status(student, [term], 150, null, true, 'current');
+  assert.deepEqual(Array.from(result.overview, row => row.id), ['practice']);
+  assert.deepEqual(Array.from(result.matches, row => row.id), ['practice']);
+  assert.equal(result.lastSync, 50);
+});
+
+test('incremental writes update the last check without rewriting unchanged records or allowing delayed grades', async () => {
+  const data = new Map(), control = new Map();
+  let writes = 0;
+  const request = result => {
+    const operation = { result };
+    queueMicrotask(() => operation.onsuccess());
+    return operation;
+  };
+  const records = {
+    get: key => request(data.get(JSON.stringify(key))),
+    put: row => { writes++; data.set(JSON.stringify([row.student, row.kind, row.id]), row); },
+    count: () => request(data.size),
+    index: () => ({ getAllKeys: () => request([]), getAll: student => request([...data.values()].filter(row => row.student === student)) })
+  };
+  const db = { transaction: () => {
+    const transaction = { objectStore: name => name === 'records' ? records : {
+      get: key => request(control.get(key)), put: (value, key) => control.set(key, value)
+    } };
+    setImmediate(() => transaction.oncomplete());
+    return transaction;
+  } };
+  const context = vm.createContext({ indexedDB: { open: () => request(db) },
+    IDBKeyRange: { upperBound: value => value }, CBFCacheModel: model });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-db.js'), 'utf8'), context);
+  const cache = context.CBFCacheDB;
+  const entries = (earned, time) => model.records(fixture(earned), route, student).map(row => ({ ...row, capturedAt: time }));
+  assert.equal((await cache.save(entries(4, baseline), baseline, baseline)).updated, 1);
+  assert.equal((await cache.save(entries(4, baseline + 30), baseline, baseline + 30)).updated, 0);
+  assert.equal(writes, 1);
+  assert.equal(await cache.save(entries(2, baseline + 20), baseline, baseline + 35), false);
+  const status = await cache.status(student, [], baseline + 35, route.id);
+  assert.equal(status.lastSync, baseline + 30);
+  assert.deepEqual(Array.from(status.history[0].grades, grade => grade.percentage), [40]);
+});
+
+test('earned-only question marks and annotation summaries retain privacy and preserve hidden feedback terms', () => {
+  const snapshot = fixture(4);
+  snapshot.assessment.questions[0].score = { earned: 4, possible: null };
+  snapshot.assessment.annotations = { pages: 2, layers: 3, types: ['freeform', 'private fixture text'] };
+  const [original] = model.records(snapshot, route, student);
+  delete snapshot.feedbackKeys;
+  const [later] = model.records(snapshot, route, student);
+  const merged = model.merge(model.merge(null, original, baseline), later, baseline + 1);
+  assert.deepEqual(merged.history[0].grades[0], { percentage: null, pointsEarned: 4, at: baseline });
+  assert.deepEqual(merged.annotations, { pages: 2, layers: 3, types: ['freeform'] });
+  assert.deepEqual(merged.feedbackKeys, original.feedbackKeys);
+});
+
 test('worker serializes clear and rejects automatic writes from an older visit', async () => {
   let listener;
   const extensionUrl = 'chrome-extension://fixture/popup.html';
@@ -85,7 +196,8 @@ test('worker serializes clear and rejects automatic writes from an older visit',
   const storage = { clear: async () => events.push('preferences cleared') };
   const chrome = {
     runtime: { id: 'fixture', getURL: () => extensionUrl, onMessage: { addListener: fn => { listener = fn; } } },
-    storage: { local: storage }, tabs: { get: async () => ({ url: courseUrl }) }
+    storage: { local: storage }, tabs: { get: async () => ({ id: 3, url: courseUrl }),
+      sendMessage: async () => ({ url: courseUrl, student }) }
   };
   require('../extension/common.js');
   let now = 100;
@@ -96,7 +208,7 @@ test('worker serializes clear and rejects automatic writes from an older visit',
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
   const send = (message, sender) => new Promise(resolve => listener(message, sender, resolve));
   const popup = { url: extensionUrl + '#settings', id: 'fixture' };
-  const page = { origin: 'https://app.crowdmark.com', frameId: 0, tab: { id: 3 } };
+  const page = { id: 'fixture', origin: 'https://app.crowdmark.com', frameId: 0, tab: { id: 3 } };
   const message = {
     type: 'CBF_CACHE_SAVE',
     data: { student, url: courseUrl, capturedAt: 99, visitAt: 99, snapshot: { schemaVersion: 1,
@@ -110,6 +222,7 @@ test('worker serializes clear and rejects automatic writes from an older visit',
   message.data.capturedAt = 101;
   message.data.visitAt = 101;
   assert.equal((await send(message, { ...page, frameId: 1 })).ok, false);
+  assert.equal((await send({ ...message, data: { ...message.data, student: 'd'.repeat(64) } }, page)).ok, false);
   assert.equal((await send(message, page)).ok, true);
   assert.equal(events.at(-1), 'saved');
 });
@@ -167,6 +280,111 @@ test('popup reads cached data only through an active Crowdmark tab', async () =>
   assert.equal((await read(popup)).ok, false);
 });
 
+test('manual sync from native Courses reports changed records and a timestamp', async () => {
+  let listener;
+  const url = 'https://app.crowdmark.com/student/courses';
+  const active = { id: 5, url, active: true, windowId: 1 };
+  const popup = { id: 'fixture', url: 'chrome-extension://fixture/popup.html' };
+  const progress = [];
+  require('../extension/common.js');
+  const context = vm.createContext({
+    URL, CBFCommon, CBFCacheModel: model, Date: { now: () => baseline + 10 },
+    CBFCacheDB: {
+      save: async entries => {
+        assert.equal(entries.length, 1);
+        assert.equal(entries[0].id, 'course-1');
+        assert.equal(entries[0].student, student);
+        return { updated: 1, checked: 1, lastSync: baseline + 10 };
+      },
+      status: async () => ({ lastSync: baseline + 10 })
+    },
+    chrome: {
+      runtime: { id: popup.id, getURL: () => popup.url, onMessage: { addListener: fn => { listener = fn; } },
+        sendMessage: async message => { progress.push(message.type); } },
+      tabs: { query: async () => [active], get: async () => active,
+        sendMessage: async (id, message) => {
+          assert.equal(message.refresh, true);
+          return { student, url, data: { student, url, visitAt: baseline, capturedAt: baseline,
+            snapshot: { schemaVersion: 1, courses: [{ id: 'course-1', name: 'Synthetic course' }] } } };
+        } }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const result = await new Promise(resolve => listener({ type: 'CBF_CACHE_REFRESH' }, popup, resolve));
+  assert.equal(result.ok, true);
+  assert.equal(result.checked, 1);
+  assert.equal(result.updated, 1);
+  assert.equal(result.lastSync, baseline + 10);
+  assert.deepEqual(progress, ['CBF_SYNC_SAVING']);
+});
+
+test('study tools derive account and scope from the live tab', async () => {
+  let listener;
+  const origin = 'https://app.crowdmark.com';
+  const index = origin + '/student/courses';
+  const course = index + '/practice';
+  const assessment = origin + '/student/assessments/quiz';
+  const tab = { id: 4, windowId: 7, active: true, url: course };
+  let pageURL;
+  let saved = { bookmarks: { [assessment]: 'Practice quiz' }, corrections: { [assessment + '|abc']: true } };
+  const calls = [];
+  require('../extension/common.js');
+  const context = vm.createContext({
+    URL, CBFCommon, CBFCacheModel: model,
+    CBFCacheDB: { status: async (account, keys, now, assessmentId, overview, courseId) => {
+      calls.push({ account, keys, assessmentId, overview, courseId });
+      return { overview: [], history: [], matches: [] };
+    } },
+    chrome: {
+      runtime: { id: 'fixture', getURL: () => 'chrome-extension://fixture/popup.html',
+        onMessage: { addListener: fn => { listener = fn; } } },
+      storage: { local: { get: async key => ({ [key]: saved }), set: async changes => { saved = Object.values(changes)[0]; } } },
+      tabs: { get: async () => tab, sendMessage: async () => ({ url: pageURL || tab.url, student }) }
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const sender = { id: 'fixture', origin, frameId: 0, tab: { id: tab.id } };
+  const request = (fields, source = sender) => new Promise(resolve => listener({
+    type: 'CBF_CACHE_STUDY', action: 'read', url: tab.url, ...fields
+  }, source, resolve));
+
+  assert.equal((await request({ url: assessment })).ok, false);
+  assert.equal((await request({}, { ...sender, frameId: 1 })).ok, false);
+  assert.equal((await request({}, { ...sender, id: 'other' })).ok, false);
+  tab.active = false;
+  assert.equal((await request()).ok, false);
+  tab.active = true;
+  pageURL = index;
+  assert.equal((await request()).ok, false);
+  pageURL = null;
+  assert.equal(calls.length, 0);
+
+  const courseResult = await request({ student: 'f'.repeat(64) });
+  assert.equal(courseResult.ok, true);
+  assert.equal(courseResult.bookmarks, undefined);
+  assert.equal(calls.at(-1).account, student);
+  assert.equal(calls.at(-1).courseId, 'practice');
+  assert.equal((await request({ action: 'search', query: 'example' })).ok, true);
+  assert.equal(calls.at(-1).keys.length, 1);
+  assert.equal(calls.at(-1).courseId, 'practice');
+  assert.equal((await request({ action: 'remove', assessmentURL: assessment })).ok, false);
+
+  tab.url = assessment;
+  const history = await request();
+  assert.equal(history.ok, true);
+  assert.equal(history.overview, undefined);
+  assert.equal(calls.at(-1).assessmentId, 'quiz');
+  assert.equal((await request({ action: 'search', query: 'example' })).ok, false);
+
+  tab.url = index;
+  const activity = await request();
+  assert.equal(activity.bookmarks[assessment], 'Practice quiz');
+  assert.equal(activity.correctionCounts[assessment], 1);
+  assert.equal((await request({ action: 'remove', assessmentURL: assessment })).ok, true);
+  assert.equal(Object.hasOwn(saved.bookmarks, assessment), false);
+  assert.equal(Object.hasOwn(saved.corrections, assessment + '|abc'), true);
+});
+
 test('native Crowdmark avatar scopes sync without an email and rejects an in-page account switch', async () => {
   const url = 'https://app.crowdmark.com/student/courses/test-course';
   const hash = 'ab'.repeat(16);
@@ -187,17 +405,21 @@ test('native Crowdmark avatar scopes sync without an email and rejects an in-pag
     getComputedStyle: () => ({ visibility: 'visible' }),
     CBFExtract: { route: () => ({ type: 'course', url, id: 'test-course' }) },
     CBFCacheModel: { ...model, digest: async input => require('node:crypto').createHash('sha256').update(input).digest('hex') },
-    chrome: { runtime: { onMessage: { addListener() {} }, sendMessage: async message => messages.push(message) } }
+    chrome: { runtime: { onMessage: { addListener() {} }, sendMessage: async message => { messages.push(message); return { ok: true }; } } }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-page.js'), 'utf8'), context);
   const page = context.CBFCachePage;
   const scope = await page.account();
   assert.match(scope, /^[a-f0-9]{64}$/);
-  const snapshot = { schemaVersion: 1, url, course: { id: 'test-course' }, assessments: [], assessment: null };
-  page.sync(snapshot);
-  await new Promise(setImmediate);
+  const snapshot = { schemaVersion: 1, url, course: { id: 'test-course', name: 'Practice course' }, assessments: [], assessment: null };
+  await page.sync(snapshot);
   assert.equal(messages[0].data.student, scope);
   assert.doesNotMatch(JSON.stringify(messages), new RegExp(hash));
+  await page.sync(snapshot);
+  assert.equal(messages.length, 1);
+  await page.sync({ ...snapshot, assessments: [{ id: 'quiz', status: 'graded', percentage: 75 }] });
+  assert.equal(messages.length, 2);
+  assert.equal(messages[1].data.snapshot.assessments[0].percentage, 75);
 
   avatars = [];
   assert.equal(await page.account(), null);
@@ -205,5 +427,5 @@ test('native Crowdmark avatar scopes sync without an email and rejects an in-pag
   assert.equal(await page.account(), null);
   page.sync(snapshot);
   await new Promise(setImmediate);
-  assert.equal(messages.length, 1);
+  assert.equal(messages.length, 2);
 });

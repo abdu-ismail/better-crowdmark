@@ -1,6 +1,20 @@
 # BetterCrowdmark Development Roadmap
 
-This roadmap began with a source audit of the repository's `main` branch on 2026-12-07 and is updated for the centralized extraction implementation. Automated fixture coverage does not establish compatibility with every live Crowdmark page variant. Preserve working behavior and branding; make focused changes only where evidence justifies them.
+This roadmap began with a source audit of the repository's `main` branch on 2026-12-07. Preserve working behavior and branding through focused changes. Automated fixtures cover specific cases and should be complemented with authenticated browser checks.
+
+## Product direction
+
+Crowdmark's own student dashboard, sidebar, course pages, assessment pages, and navigation remain the primary experience. Every new feature should have a specific native page or control it enhances. Make each addition optional in the normal page flow, keep its BetterCrowdmark attribution visible, and omit it when the native insertion point is unavailable.
+
+| Surface | BetterCrowdmark role |
+| --- | --- |
+| Native Courses page | Collapsed saved activity disclosure with bookmarks, correction counts, cached course links, assignment filters, and locally indexed feedback search. |
+| Native course page | Bulk downloads and a collapsed disclosure with course-scoped percentage grades, assignment search, and feedback search. |
+| Native graded assessment | Feedback, side annotations, correction checklists, PDF export, bookmarks, and an optional question history disclosure. Native Print, sharing, and feedback controls remain available. |
+| Native sidebar | Attributed BetterCrowdmark settings above Help, with a disclosure contained in the sidebar. |
+| Extension popup | Quick actions for the current tab, feature preferences, and local data management. |
+
+The implementation audit located the seven-section dashboard in the old popup. It found no manifest override or script replacing the Crowdmark landing page. Live inspection observed `/student` redirecting to `/student/courses`, a `main .main-header` on the Courses index and a course detail page, and `.student-sidenav > .student-sidenav__help-link` beside the navigation list. A graded assessment had `.cm-assignment__header .score-view__actions` with native Print, sharing, and feedback controls and used a sidebar-free layout. An ungraded assessment had no score toolbar. These observations establish insertion points on the inspected layouts. Additions mount beside those anchors, and the popup dashboard has been replaced by compact controls.
 
 ## Current project snapshot
 
@@ -8,16 +22,16 @@ BetterCrowdmark is a Manifest V3 Chromium extension with no build step, package 
 
 ### Features already implemented
 
-- **Assessment feedback:** the centralized `extension/extraction.js` adapter extracts visible comments, links them to question/page identifiers, normalizes grader-role labels when shown, and feeds the existing dashboard, copy-all, page navigation, and side cards.
+- **Assessment feedback:** the centralized `extension/extraction.js` adapter extracts visible comments, links them to question/page identifiers, normalizes grader-role labels when shown, and feeds the assessment feedback panel, copy-all, page navigation, and side cards.
 - **Comment rendering:** MathJax assistive text is used when available; script/style and MathJax preview nodes are removed from the extracted clone. Original Crowdmark bubbles can be restored.
 - **Correction tracking:** addressed state is stored in `chrome.storage.local` using URL-scoped hashed comment identifiers.
-- **Assignment bookmarks:** assessment URL/title pairs are stored locally and displayed in the popup.
+- **Assignment bookmarks:** assessment URL/title pairs are stored locally and displayed in Saved activity on the native Courses page.
 - **PDF exports:** creates image-only PDFs locally; optional annotations include extracted comments, numbered markers, and selected freeform/box SVG marks.
-- **Course bulk export:** discovers assessment links on a course page, reuses a visible worker tab, writes an uncompressed ZIP, and includes a report for failed items.
-- **Customization:** popup toggles the features and adjusts annotation width and font size.
+- **Course bulk export:** validates links against the live course, reuses one normally inactive worker tab per browser window, and reports unsuccessful assessments in the ZIP.
+- **Customization:** the sidebar entry provides quick toggles. The popup also provides annotation width and font size, sync, and local data management.
 - **Branding and privacy posture:** existing BetterCrowdmark name, assets, and local-first processing are in place. Preserve them. The repository uses PolyForm Noncommercial 1.0.0; it is source-available under that license, not OSI-approved open source.
 
-- **Structured student-visible extraction:** courses/terms, assessment links and dates/status, explicit overall and question marks, feedback, rubric criteria, submission page IDs/images, and supported annotation metadata are normalized in memory. No extraction data is persisted or uploaded.
+- **Structured student-visible extraction:** courses/terms, assessment links and dates/status, explicit overall and question marks, feedback, rubric criteria, submission page IDs/images, and supported annotation metadata are normalized in memory. The local cache persists an allowlisted projection of metadata, scores and hashed feedback keywords. Raw feedback and submission images stay out of the cache.
 
 ### Crowdmark page and extraction model
 
@@ -40,16 +54,16 @@ Student-data selectors and normalization are centralized in `extension/extractio
 ### Address first
 
 1. **DOM coupling and limited regression coverage.** Core extraction, rendering, export, and course navigation are concentrated in `extension/content.js` (~20 KB) and depend on undocumented Crowdmark classes, image alt text, and toolbar markup. Existing tests cover URL rules, ZIP/PDF structure, tab retry behavior, and some background logic, but not realistic Crowdmark DOM fixtures or end-to-end rendering.
-2. **Persistent correction-key collisions and growth.** Correction keys use a 32-bit FNV-style hash of URL/question/page/comment/index. A collision can merge checklist state; the `corrections` object has no cleanup or size policy. Keep comment text out of storage, but use a stronger deterministic identifier and define bounded cleanup.
-3. **Concurrent local-storage updates.** Checklist and bookmark handlers read-modify-write whole objects. Concurrent checkbox changes or popup actions can overwrite one another. Test rapid multi-item updates and centralize safe updates.
+2. **Persistent correction-key collisions.** Correction keys use a 32-bit FNV-style hash of URL/question/page/comment/index. A collision can merge checklist state. The worker bounds saved data to 500 corrections and 150 bookmarks per account scope. Use a stronger deterministic identifier with a compatibility plan.
+3. **Concurrent local-storage updates.** Checklist and bookmark writes pass through the worker's serialized queue. Add regression coverage for rapid updates across assessment tabs and bookmark removal from Courses.
 4. **Image/export memory pressure.** Raster images are converted to base64 messages; PDF/ZIP exports are built in memory with canvases. There are size limits, but the limits are checked after some allocations and individual canvas dimensions are not capped. Reject oversized work early and report recoverable per-page failures.
-5. **Bulk export lifecycle.** Bulk export depends on a foreground worker tab, tab-strip edit retries, polling, and a message round trip. Cleanup and cancellation should be tested for tab closure, page load timeout, service worker suspension, and navigation away from the expected route. The worker is reused for the batch and closed at finish; keep documentation aligned with that behavior.
+5. **Bulk export lifecycle.** Tab edits and window jobs are serialized, and the worker starts inactive with a one-time activation fallback for lazy rendering. Continue authenticated browser checks for cancellation, tab closure, timeouts, and service worker suspension.
 
 ### Maintain and monitor
 
 - The Manifest V3 manifest uses only the `storage` permission and limits host access to `app.crowdmark.com` and `assets.crowdmark.com`; the service worker validates image host, sender origin/frame, MIME signatures, redirects, and a 25 MB image ceiling. Preserve exact-host validation and credentials-omitted asset fetches.
 - Bulk messages validate the Crowdmark origin, top frame, course route supplied by the content script, and assessment target. Continue to validate every URL at the privileged boundary.
-- UI text is generally inserted with `textContent`; keep that pattern for comments and course titles. The PDF menu is the current exception using a hard-coded static SVG via `innerHTML`; avoid interpolating page data into HTML.
+- UI text is inserted with DOM nodes and `textContent`. Keep that pattern for comments and course titles.
 - ZIP output is uncompressed and PDF output rasterizes each page to JPEG. This is simple and dependency-free, but uses memory and may reduce text/search quality. Preserve the current fallback until alternatives are tested.
 - Popup values merge stored settings with defaults but do not validate corrupted/out-of-range values. Validate before using values in CSS or rendering.
 - Accessibility checks are incomplete: keyboard/focus behavior, reduced motion, contrast, and screen-reader labels should be covered in manual checks.
@@ -66,7 +80,7 @@ Student-data selectors and normalization are centralized in `extension/extractio
 - [ ] Expand fixtures to multi-question/multi-page layouts, hidden feedback, alternate MathJax output, and assessment-page variants.
 - [ ] Add tests for checklist/bookmark concurrent changes, corrupted settings, bulk cancellation, worker-tab cleanup, and timeout/failure reporting.
 - [ ] Validate/normalize settings at load and write boundaries.
-- [ ] Define bounded correction/bookmark storage behavior without persisting raw comment text.
+- [x] Bound correction and bookmark storage without persisting raw comment text.
 - [ ] Add early image/canvas/export bounds and clear per-page failure messages.
 - [ ] Update `docs/TESTING.md` to reflect the reused single worker tab and cover cancellation, tab closure, and navigation failure.
 
@@ -105,7 +119,7 @@ Prioritize user-facing improvements that can run entirely in the browser and do 
 
 **Checklist**
 
-- [ ] Add an opt-in grade/score summary only after identifying stable, visible Crowdmark grade fields and their meaning; show unavailable/ambiguous values as unavailable.
+- [ ] Improve the existing contextual cached percentages and question history by verifying grade fields and their meaning across assessment layouts. Keep unavailable or ambiguous values visibly unavailable.
 - [ ] Improve feedback search/filter and question navigation using the adapter and fixture-backed extraction.
 - [ ] Improve mathematical text accessibility while retaining an honest plain-text fallback for unsupported equations.
 - [ ] Improve accessibility, responsive layout, and clear empty/loading/error states.
@@ -169,6 +183,7 @@ This phase is intentionally **not implementation authorization**. Do not add bac
 ## Definition of done for any phase
 
 - The feature's DOM assumptions, data stored, permissions, and failure behavior are documented.
+- The feature improves a named existing Crowdmark workflow. The native dashboard, sidebar, pages, and navigation remain available with BetterCrowdmark enabled, disabled, and on unsupported layouts.
 - Tests cover changed pure logic and representative fixtures; manual checks cover browser-only behavior.
 - Existing working features and BetterCrowdmark branding remain intact.
 - No unrelated rewrite, new runtime dependency, backend, or AI integration is included without a specific documented reason.

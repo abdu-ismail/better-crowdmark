@@ -22,6 +22,7 @@
         "extraction.js",
         "cache-model.js",
         "cache-page.js",
+        "study.js",
         "content.js"
       ],
       "css": [

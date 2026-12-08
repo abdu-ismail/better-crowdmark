@@ -4,6 +4,25 @@
   const $$=(s,n=document)=>Array.from(n.querySelectorAll(s));
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(text,fn)=>{const n=el('button',text);n.type='button';n.addEventListener('click',fn);return n;};
+  function featherIcon(iconPath) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNS, 'svg');
+    for (const [name, value] of Object.entries({
+      class: 'feather', width: '24', height: '24', viewBox: '0 0 24 24',
+      fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'
+    })) icon.setAttribute(name, value);
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', iconPath);
+    icon.append(path);
+    return icon;
+  }
+  function toolbarButton(text, onClick, iconPath) {
+    const control = button('', onClick);
+    control.className = 'link--button feather-icon cbf-toolbar-action';
+    control.append(featherIcon(iconPath), document.createTextNode(text));
+    return control;
+  }
   let settings={...CBFCommon.defaults}, sideOn=true, busy=false, signature='', currentURL='', cached=[], corrections={}, bookmarks={};
   const assessment=()=>CBFCommon.assessmentURL(location.href);
   const keyFor=(p,c,i)=>CBFCommon.commentKey(assessment()||location.href,p,c,i);
@@ -33,6 +52,81 @@
     refresh();
   }
 
+  const courseLists = new WeakMap();
+  let bookmarkCourse, courseIdentity, courseBookmarkRequest = 0;
+  let pinned = new Set();
+
+  function courseAssignmentLink(row) {
+    if (row.tagName !== 'TR') return null;
+    return $$('a[href]', row).find(link => link.closest('tr') === row && link.getClientRects().length
+      && !link.closest('[hidden], [aria-hidden="true"]') && link.textContent.trim()
+      && CBFCommon.assessmentURL(link.href));
+  }
+
+  function sortCourseBookmarks() {
+    if (!CBFCommon.courseURL(location.href)) return;
+    const bookmarks = settings.bookmarks ? pinned : new Set();
+    for (const group of $$('main table > tbody, [role="main"] table > tbody')) {
+      const current = [...group.children];
+      const present = new Set(current);
+      const previous = courseLists.get(group);
+      const existing = previous && new Set(previous.order);
+      const surviving = previous?.rendered.filter(row => present.has(row));
+      let order = current;
+      if (previous && current.filter(row => existing.has(row)).every((row, index) =>
+        row === surviving[index])) {
+        // Preserve the native relative order across our own moves and appended rows.
+        order = previous.order.filter(row => present.has(row));
+        for (const [index, row] of current.entries()) {
+          if (existing.has(row)) continue;
+          const next = current.slice(index + 1).find(item => existing.has(item));
+          order.splice(next ? order.indexOf(next) : order.length, 0, row);
+        }
+      }
+      const rendered = [], saved = [], others = [];
+      const flush = () => { rendered.push(...saved, ...others); saved.length = 0; others.length = 0; };
+      for (const row of order) {
+        const link = courseAssignmentLink(row);
+        const selected = link && bookmarks.has(CBFCommon.assessmentURL(link.href));
+        const icon = row.querySelector('.cbf-course-bookmark');
+        if (icon && (!selected || icon.parentElement !== link)) icon.remove();
+        if (!link) { flush(); rendered.push(row); continue; }
+        if (selected && !link.querySelector('.cbf-course-bookmark')) {
+          const mark = featherIcon('M6 4h12v16l-6-4-6 4z');
+          mark.classList.add('cbf-course-bookmark');
+          mark.setAttribute('role', 'img');
+          mark.removeAttribute('aria-hidden');
+          mark.setAttribute('aria-label', 'Bookmarked');
+          link.prepend(mark);
+        }
+        (selected ? saved : others).push(row);
+      }
+      flush();
+      for (const [index, row] of rendered.entries()) {
+        if (group.children[index] !== row) group.insertBefore(row, group.children[index] || null);
+      }
+      courseLists.set(group, { order, rendered });
+    }
+  }
+
+  async function loadCourseBookmarks() {
+    const url = CBFCommon.courseURL(location.href), identity = CBFCachePage.identity();
+    const request = ++courseBookmarkRequest;
+    if (url !== bookmarkCourse || identity !== courseIdentity) pinned = new Set();
+    bookmarkCourse = url;
+    courseIdentity = identity;
+    if (!url || !identity) { sortCourseBookmarks(); return; }
+    const result = await localMessage({ type: 'CBF_CACHE_STUDY', action: 'course-bookmarks', url });
+    if (request !== courseBookmarkRequest || url !== CBFCommon.courseURL(location.href)
+        || identity !== CBFCachePage.identity()) return;
+    pinned = new Set(result?.ok ? result.urls : []);
+    sortCourseBookmarks();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) loadCourseBookmarks();
+  });
+
   chrome.storage.local.get('settings').then(({ settings: stored }) => {
     settings = { ...CBFCommon.defaults, ...stored };
     updateSettings();
@@ -43,7 +137,10 @@
       settings = { ...CBFCommon.defaults, ...changes.settings.newValue };
       updateSettings();
     }
-    if (Object.keys(changes).some(key => key.startsWith('saved:'))) loadSaved();
+    if (Object.keys(changes).some(key => key.startsWith('saved:'))) {
+      loadSaved();
+      loadCourseBookmarks();
+    }
   });
   const extractedPages=()=>assessment() ? CBFExtract.collectPages(document,location.href) : [];
   const pages=()=>extractedPages().map(item=>item._page);
@@ -57,9 +154,10 @@
       }))
     }));
   }
-  const launcher = button('Feedback', () => setPanel(panel.hidden, true));
+  const launcher = toolbarButton('Feedback', () => setPanel(panel.hidden, true),
+    'M4 5h16v11H9l-5 4z');
+  const feedbackLabel = launcher.lastChild;
   launcher.id = 'cbf-launcher';
-  launcher.className = 'cbf-button';
   launcher.hidden = true;
   launcher.setAttribute('aria-controls', 'cbf-panel');
   launcher.setAttribute('aria-expanded', 'false');
@@ -138,7 +236,7 @@
   toolbar.append(copy, help);
   header.append(toolbar, progress);
   panel.append(header, list);
-  const assessmentTools = el('div', '', 'cbf-ui');
+  const assessmentTools = el('div');
   assessmentTools.id = 'cbf-assessment-tools';
   assessmentTools.setAttribute('role', 'group');
   assessmentTools.setAttribute('aria-label', 'BetterCrowdmark');
@@ -149,10 +247,11 @@
 
   const sidebarSettings = el('details');
   sidebarSettings.id = 'cbf-sidebar-settings';
-  const sidebarTrigger = el('summary', 'BetterCrowdmark');
-  sidebarTrigger.setAttribute('aria-label', 'BetterCrowdmark settings');
+  const sidebarTrigger = el('summary', '', 'student-sidenav__help-link cbf-sidebar-trigger');
+  const cog = featherIcon('M10 3h4l.5 2.5 1.6.9 2.4-.8 2 3.4-1.9 1.7v1.8l1.9 1.7-2 3.4-2.4-.8-1.6.9-.5 2.6h-4l-.5-2.6-1.6-.9-2.4.8-2-3.4 1.9-1.7v-1.8l-1.9-1.7 2-3.4 2.4.8 1.6-.9z M15 11.6a3 3 0 1 1-6 0 3 3 0 1 1 6 0z');
+  sidebarTrigger.append(cog, document.createTextNode('BetterCrowdmark settings'));
   const sidebarForm = el('div', '', 'cbf-sidebar-settings-form');
-  const sidebarStatus = el('p');
+  const sidebarStatus = el('p', '', 'cbf-sidebar-settings-status');
   sidebarStatus.setAttribute('role', 'status');
   const sidebarControls = new Map();
   for (const [key, title] of [
@@ -160,19 +259,25 @@
     ['checklists', 'Correction checklists'], ['pdf', 'Assignment PDF downloads'],
     ['bulk', 'Bulk PDF downloads'], ['bookmarks', 'Assignment bookmarks']
   ]) {
-    const label = el('label');
-    const input = el('input');
+    const label = el('label', '', 'toggle-switch--label');
+    const input = el('input', '', 'toggle-switch__input');
+    const track = el('span', '', 'toggle-switch__switch');
+    track.setAttribute('aria-hidden', 'true');
     input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
     input.checked = settings[key];
     input.addEventListener('change', async () => {
       input.disabled = true;
+      track.classList.add('toggle-switch__switch--is-disabled');
       const result = await localMessage({ type: 'CBF_CACHE_PREF', key, value: input.checked });
       input.disabled = false;
+      track.classList.remove('toggle-switch__switch--is-disabled');
       if (!result?.ok) input.checked = settings[key];
+      sidebarStatus.toggleAttribute('data-error', !result?.ok);
       sidebarStatus.textContent = result?.ok ? 'Setting saved.' : 'Could not save the setting.';
     });
     sidebarControls.set(key, input);
-    label.append(input, document.createTextNode(title));
+    label.append(el('span', title), input, track);
     sidebarForm.append(label);
   }
   sidebarForm.append(sidebarStatus);
@@ -187,13 +292,16 @@
     if (sidebarSettings.open && !sidebarSettings.contains(event.target)) sidebarSettings.open = false;
   });
 
+  const sidebarHelp = () => $('.student-sidenav > a.student-sidenav__help-link');
+
   function installSidebarSettings() {
-    const help = $('.student-sidenav > .student-sidenav__help-link');
+    const help = sidebarHelp();
     if (!help) {
+      sidebarSettings.open = false;
       sidebarSettings.remove();
       return;
     }
-    if (help.nextElementSibling !== sidebarSettings) help.after(sidebarSettings);
+    if (help.previousElementSibling !== sidebarSettings) help.before(sidebarSettings);
     for (const [key, input] of sidebarControls) input.checked = settings[key];
   }
 
@@ -254,9 +362,11 @@
     installExport(nativeToolbar);
     installBookmark(nativeToolbar);
     installBulk();
+    sortCourseBookmarks();
     installSidebarSettings();
     if (location.href !== currentURL) {
       currentURL = location.href;
+      sidebarSettings.open = false;
       signature = '';
       cached = [];
       setPanel(false);
@@ -269,7 +379,7 @@
     assessmentTools.hidden = launcher.hidden && !assessmentTools.querySelector('#cbf-pdf, #cbf-bookmark');
     if (launcher.hidden || !nativeToolbar) setPanel(false);
     const title = 'Feedback (' + count + ')';
-    if (launcher.textContent !== title) launcher.textContent = title;
+    if (feedbackLabel.data !== title) feedbackLabel.data = title;
     copy.disabled = !count;
     toggle.disabled = !count;
     applyMode();
@@ -398,7 +508,7 @@
   }
   function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
   async function download(feedback, trigger) {
-    if (busy) return;
+    if (busy || bulkRendering) return;
     busy = true;
     trigger.setAttribute('aria-disabled', 'true');
     const name = location.pathname.split('/').filter(Boolean).at(-1) || 'assignment';
@@ -414,10 +524,46 @@
     }
   }
 
-  chrome.runtime.onMessage.addListener((message,sender,respond)=>{
-    if(message?.type!=='CBF_BULK_RENDER'||sender.id!==chrome.runtime.id)return;
-    if(document.visibilityState!=='visible'||assessment()!==message.url||!$('.score-view__actions button:has(.feather-printer)')||!pages().length){respond({pending:true});return;}
-    (async()=>{try{const pdf=await createPDF(!!message.feedback,()=>{},true);if(pdf.size>20e6)throw Error('PDF exceeds the bulk export size limit');const data=new Uint8Array(await pdf.arrayBuffer());let raw='';for(let i=0;i<data.length;i+=16384)raw+=String.fromCharCode(...data.subarray(i,i+16384));respond({data:btoa(raw)});}catch(e){respond({error:e.message});}})();return true;
+  let bulkRendering = false;
+  async function bulkRender(message) {
+    if (assessment() !== message.url || !$('.score-view__actions button:has(.feather-printer)') || !pages().length) {
+      return { pending: true };
+    }
+    if (busy || bulkRendering) return { error: 'An export is already running in this tab.' };
+    bulkRendering = true;
+    try {
+      if (message.student && await CBFCachePage.account() !== message.student) {
+        throw Error('The Crowdmark account changed during export.');
+      }
+      let pdf;
+      try { pdf = await createPDF(!!message.feedback, () => {}, true); }
+      catch (error) {
+        if (document.hidden && /image|decode|load/i.test(error.message)) return { pending: true };
+        throw error;
+      }
+      if (assessment() !== message.url || (message.student && await CBFCachePage.account() !== message.student)) {
+        throw Error('The Crowdmark page or account changed during export.');
+      }
+      if (pdf.size > 20e6) throw Error('PDF exceeds the bulk export size limit');
+      const data = new Uint8Array(await pdf.arrayBuffer());
+      let raw = '';
+      for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384));
+      return { data: btoa(raw) };
+    } finally { bulkRendering = false; }
+  }
+
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id !== chrome.runtime.id || sender.tab) return;
+    if (message?.type === 'CBF_BULK_CHECK') {
+      const matches = () => CBFCommon.courseURL(location.href) === message.course
+        && courseLinks().some(item => item.url === message.url);
+      if (!matches()) { respond({ ok: false }); return; }
+      CBFCachePage.account().then(student => respond({ ok: matches(), student }), () => respond({ ok: false }));
+      return true;
+    }
+    if (message?.type !== 'CBF_BULK_RENDER') return;
+    bulkRender(message).then(respond, error => respond({ error: error.message }));
+    return true;
   });
   function updateBookmark() {
     const control = $('#cbf-bookmark');
@@ -436,7 +582,7 @@
       updateBookmark();
       return;
     }
-    const control = button('Bookmark', async () => {
+    const control = toolbarButton('Bookmark', async () => {
       const url = assessment();
       if (!url || control.getAttribute('aria-busy') === 'true') return;
       control.setAttribute('aria-busy', 'true');
@@ -449,9 +595,8 @@
       } else {
         notify('Open a signed-in Crowdmark assessment to save bookmarks.', 'error');
       }
-    });
+    }, 'M6 4h12v16l-6-4-6 4z');
     control.id = 'cbf-bookmark';
-    control.className = 'cbf-ui cbf-button';
     assessmentTools.append(control);
     updateBookmark();
   }
@@ -459,6 +604,8 @@
   function courseLinks() {
     const seen = new Map();
     for (const anchor of $$('a[href]')) {
+      if (anchor.closest('#cbf-study, [hidden], [aria-hidden="true"]') || !anchor.getClientRects().length
+          || getComputedStyle(anchor).visibility !== 'visible') continue;
       const url = CBFCommon.assessmentURL(anchor.href);
       if (!url || seen.has(url)) continue;
       const name = anchor.textContent.trim().replace(/\s+/g, ' ') || new URL(url).pathname.split('/').pop();
@@ -475,9 +622,9 @@
     }
     const heading = $('main h1, [role=main] h1');
     if (!heading || old) return;
-    const control = button('Bulk download PDFs', openBulk);
+    const control = toolbarButton('Bulk download PDFs', openBulk,
+      'M3 7h7l2 2h9v10H3z M6 4h12');
     control.id = 'cbf-bulk';
-    control.className = 'cbf-ui cbf-button';
     control.setAttribute('aria-haspopup', 'dialog');
     heading.after(control);
   }
@@ -562,7 +709,8 @@
           }
         }
       } finally {
-        await localMessage({ type: 'CBF_BULK_FINISH', courseURL });
+        const cleanup = await localMessage({ type: 'CBF_BULK_FINISH', courseURL });
+        if (!cleanup?.ok) failures.push('Could not close the export tab: ' + (cleanup?.error || 'connection closed'));
       }
       const count = files.length;
       let saved = false;
@@ -626,12 +774,12 @@
       return;
     }
     if (old) return;
-    const wrap = el('div', '', 'cbf-ui');
+    const wrap = el('div');
     wrap.id = 'cbf-pdf';
-    const menu = el('div');
+    const menu = el('div', '', 'cbf-ui');
     menu.id = 'cbf-menu';
     menu.hidden = true;
-    const trigger = button('Download PDF', () => {
+    const trigger = toolbarButton('Download PDF', () => {
       if (busy) return;
       if (!menu.hidden) {
         hideExportMenu();
@@ -639,9 +787,8 @@
         menu.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
       }
-    });
+    }, 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
     trigger.id = 'cbf-pdf-trigger';
-    trigger.className = 'cbf-button';
     trigger.setAttribute('aria-controls', menu.id);
     trigger.setAttribute('aria-expanded', 'false');
     for (const feedback of [true, false]) {
@@ -677,16 +824,45 @@
     }
   });
 
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type !== 'CBF_POPUP_PAGE' || sender.id !== chrome.runtime.id || sender.tab
+        || sender.url !== chrome.runtime.getURL('popup.html') || message.url !== location.href) return;
+    const route = CBFCommon.studyRoute(location.href);
+    const graded = route?.type === 'assessment' && !!$('.score-view__actions');
+    const controls = { bulk: '#cbf-bulk', feedback: '#cbf-launcher', pdf: '#cbf-pdf-trigger', bookmark: '#cbf-bookmark' };
+    const allowed = route?.type === 'course' ? ['bulk'] : graded ? ['feedback', 'pdf', 'bookmark'] : [];
+    const available = allowed.filter(action => {
+      const control = $(controls[action]);
+      return control && !control.hidden && !control.disabled && control.getClientRects().length > 0;
+    });
+    if (message.action) {
+      if (!available.includes(message.action)) { respond({ ok: false }); return; }
+      const control = $(controls[message.action]);
+      control.focus();
+      control.click();
+      respond({ ok: true });
+      return;
+    }
+    const heading = $('main h1, [role="main"] h1');
+    const name = heading?.getClientRects().length ? heading.innerText.trim().slice(0, 180) : '';
+    respond({ ok: true, name, graded, signedIn: !!CBFCachePage.identity(), actions: available });
+  });
+
   CBFExtract.observe(snapshot=>{
     if (savedIdentity !== CBFCachePage.identity() || savedURL !== assessment()) loadSaved();
+    if (bookmarkCourse !== CBFCommon.courseURL(location.href) || courseIdentity !== CBFCachePage.identity()) loadCourseBookmarks();
     refresh();
-    CBFCachePage.sync(snapshot);
+    CBFStudy.mount();
+    CBFCachePage.sync(snapshot).then(result => {
+      if (result?.ok) CBFStudy.refreshHistory(snapshot.url);
+    });
   },{
-    contextKey: () => [CBFCachePage.identity(), $('.student-sidenav__help-link')?.nextElementSibling !== sidebarSettings],
+    contextKey: () => [CBFCachePage.identity(), sidebarHelp()?.previousElementSibling !== sidebarSettings,
+      CBFStudy.needsMount()],
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
-      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,#cbf-sidebar-settings,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
+      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,#cbf-sidebar-settings,#cbf-study,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
     }
   });
 })();

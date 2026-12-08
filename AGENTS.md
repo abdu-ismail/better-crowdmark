@@ -6,6 +6,13 @@ BetterCrowdmark is an independent Manifest V3 browser extension that improves th
 
 Read `README.md`, `ROADMAP.md`, and `docs/TESTING.md` before making changes that affect architecture, user data, exports, or Crowdmark DOM extraction. The extension currently has no build step, package manager, backend, AI service, or third-party runtime dependency.
 
+## Product direction
+
+- Treat Crowdmark's student dashboard, sidebar, course pages, assessment pages, and navigation as the primary experience. Keep their structure, routes, links, and native actions available. Never redirect a native page into a replacement dashboard or take over native navigation.
+- Place each feature in the matching Crowdmark context. Use compact, attributed BetterCrowdmark actions and disclosures. Course-wide tools belong on the course page, assessment-aware tools belong on the assessment page, and cross-course saved activity belongs in an optional disclosure on the native Courses page.
+- Keep the browser popup focused on quick actions, feature toggles, and local data management. Place the BetterCrowdmark settings entry next to the native sidebar Settings or Help control where the sidebar exists.
+- Inspect the actual rendered Crowdmark DOM before choosing an insertion point. Leave features unmounted when a supported anchor is absent, and verify navigation and layout with the extension active. Keep the independent BetterCrowdmark attribution visible alongside compatible styles.
+
 ## Repository layout
 
 - `extension/manifest.json`: Manifest V3 entry point, permissions, content scripts, popup, and service worker declaration.
@@ -14,7 +21,8 @@ Read `README.md`, `ROADMAP.md`, and `docs/TESTING.md` before making changes that
 - `extension/common.js`: shared URL, image validation, naming, retry, and identifier helpers.
 - `extension/background.js`: privileged message handling, image retrieval, and bulk-download tab lifecycle.
 - `extension/pdf.js`, `extension/zip.js`: local PDF and ZIP encoders.
-- `extension/popup.*`: settings and saved-assignment UI.
+- `extension/study.js`: optional, route-scoped saved activity, search, and score disclosures on native student pages.
+- `extension/popup.*`: quick actions, preferences, and local data management.
 - `tests/`: Node built-in tests.
 - `docs/TESTING.md`: manual browser validation checklist.
 - `assets/`, `extension/icons/`: project branding and extension icons.

@@ -1,17 +1,24 @@
-.cbf-ui {
-  --cbf-ink: #1c2438;
-  --cbf-muted: #515b72;
-  --cbf-canvas: #f6f7fb;
+:root {
+  --cbf-ink: #233943;
+  --cbf-muted: #4b626d;
+  --cbf-canvas: #f3f4fb;
   --cbf-surface: #fff;
-  --cbf-line: #dce0eb;
-  --cbf-control-line: #818aa1;
-  --cbf-brand: #4338ca;
-  --cbf-brand-hover: #3429aa;
-  --cbf-brand-soft: #eeedff;
-  --cbf-positive: #166047;
-  --cbf-positive-soft: #e6f7ef;
-  --cbf-danger: #a02b41;
-  --cbf-danger-soft: #fff0f2;
+  --cbf-line: #95b0bd;
+  --cbf-control-line: #647e8a;
+  --cbf-empty-line: #ac9f87;
+  --cbf-brand: #31667b;
+  --cbf-brand-hover: #254f60;
+  --cbf-brand-soft: #e8eff3;
+  --cbf-positive: var(--cbf-brand-hover);
+  --cbf-positive-soft: var(--cbf-brand-soft);
+  --cbf-danger: #962f2f;
+  --cbf-danger-line: #ca4e4e;
+  --cbf-danger-notice-line: #cdb2b5;
+  --cbf-danger-soft: #f3eaeb;
+  --cbf-shadow: 0 12px 30px rgb(35 57 67 / .14);
+}
+
+.cbf-ui {
   --cbf-space-1: 4px;
   --cbf-space-2: 8px;
   --cbf-space-3: 12px;
@@ -20,7 +27,6 @@
   --cbf-space-6: 32px;
   --cbf-radius: 8px;
   --cbf-radius-lg: 12px;
-  --cbf-shadow: 0 12px 30px rgba(28, 36, 56, .14);
   color-scheme: light;
   color: var(--cbf-ink);
   font: 400 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -73,7 +79,7 @@
   color: #fff;
 }
 .cbf-ui .cbf-primary:hover, .cbf-ui.cbf-primary:hover { background: var(--cbf-brand-hover); color: #fff; }
-.cbf-ui .cbf-danger { color: var(--cbf-danger); }
+.cbf-ui .cbf-danger { color: var(--cbf-danger); border-color: var(--cbf-danger-line); }
 .cbf-ui .cbf-danger:hover { background: var(--cbf-danger-soft); }
 .cbf-ui .cbf-button:disabled, .cbf-ui.cbf-button:disabled {
   background: var(--cbf-canvas);
@@ -94,7 +100,9 @@
   overflow-wrap: anywhere;
 }
 .cbf-ui [data-tone="success"], .cbf-ui[data-tone="success"] { color: var(--cbf-positive); background: var(--cbf-positive-soft); }
-.cbf-ui [data-tone="error"], .cbf-ui[data-tone="error"] { color: var(--cbf-danger); background: var(--cbf-danger-soft); }
+.cbf-ui [data-tone="error"], .cbf-ui[data-tone="error"] {
+  color: var(--cbf-danger); background: var(--cbf-danger-soft); border-color: var(--cbf-danger-notice-line);
+}
 .cbf-ui .cbf-spinner {
   display: inline-block;
   width: 13px;

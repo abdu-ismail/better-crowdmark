@@ -3,7 +3,8 @@
   'use strict';
 
   const DB_NAME = 'better-crowdmark-local';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
+  const DAY = 86400000;
   let connection;
 
   function upgrade(db, transaction, oldVersion) {
@@ -15,6 +16,17 @@
     }
     if (oldVersion < 2) {
       transaction.objectStore('records').createIndex('feedback', 'feedbackKeys', { multiEntry: true });
+    }
+    if (oldVersion > 0 && oldVersion < 3) {
+      const request = transaction.objectStore('records').openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const previous = cursor.value;
+        const migrated = CBFCacheModel.migrateGrades(previous);
+        if (migrated !== previous) cursor.update(migrated);
+        cursor.continue();
+      };
     }
   }
 
@@ -82,18 +94,35 @@
     const write = () => transaction('readwrite', async (store, control) => {
       const clearedAt = await requestResult(control.get('clearedAt')) || 0;
       if (observedAt <= clearedAt || !entries.length) return false;
+      const watermarks = new Map(await requestResult(control.get('observations')) || []);
+      const stamps = new Map(await requestResult(control.get('syncTimes')) || []);
       await prune(store, now, CBFCacheModel.MAX_RECORDS);
-      let wrote = false;
+      let updated = 0, checked = 0;
       for (const entry of entries) {
         const key = [entry.student, entry.kind, entry.id];
+        const observationKey = JSON.stringify(key);
         const previous = await requestResult(store.get(key));
-        // A course summary may arrive after a newer assessment page from another tab.
-        if (previous?.observedAt > entry.capturedAt) continue;
-        store.put({ ...CBFCacheModel.merge(previous, entry, now), observedAt: entry.capturedAt });
-        wrote = true;
+        // Keep the observation fence even when the data row does not need rewriting.
+        if (Math.max(previous?.observedAt || 0, watermarks.get(observationKey) || 0) > entry.capturedAt) continue;
+        checked++;
+        watermarks.delete(observationKey);
+        watermarks.set(observationKey, entry.capturedAt);
+        const next = CBFCacheModel.merge(previous, entry, now);
+        const changed = !previous || recordContent(previous) !== recordContent(next);
+        if (changed || now - previous.updatedAt >= DAY) {
+          const { capturedAt, ...data } = next;
+          store.put({ ...data, observedAt: entry.capturedAt });
+        }
+        if (changed) updated++;
       }
+      if (!checked) return false;
+      const student = entries[0].student;
+      stamps.delete(student);
+      stamps.set(student, now);
+      control.put([...watermarks].slice(-CBFCacheModel.MAX_RECORDS * 2), 'observations');
+      control.put([...stamps].slice(-CBFCacheModel.MAX_RECORDS), 'syncTimes');
       await prune(store, now, CBFCacheModel.MAX_RECORDS);
-      return wrote;
+      return { updated, checked, lastSync: now };
     });
     try { return await write(); }
     catch (error) {
@@ -103,23 +132,30 @@
     }
   }
 
-  function status(student, feedbackKeys, now, assessmentId, overview = false) {
-    return transaction('readonly', async store => {
-      const all = await requestResult(store.index('student').getAll(student));
-      const stamp = all.reduce((latest, row) => Math.max(latest, row.updatedAt), 0);
+  function recordContent({ updatedAt, observedAt, capturedAt, ...data }) {
+    return JSON.stringify(data);
+  }
+
+  function status(student, feedbackKeys, now, assessmentId, overview = false, courseId = null) {
+    return transaction('readonly', async (store, control) => {
+      const inCourse = row => !courseId || (row.kind === 'course' ? row.id === courseId : row.courseId === courseId);
+      const all = (await requestResult(store.index('student').getAll(student))).filter(inCourse);
+      const observed = courseId ? 0 : new Map(await requestResult(control.get('syncTimes')) || []).get(student) || 0;
+      const stamp = all.reduce((latest, row) => Math.max(latest, row.updatedAt), observed);
       const assessment = all.find(row => row.kind === 'assessment' && row.id === assessmentId
         && row.updatedAt >= now - CBFCacheModel.MAX_AGE);
       const rows = feedbackKeys.length
         ? await Promise.all(feedbackKeys.map(key => requestResult(store.index('feedback').getAll(student + ':' + key))))
         : [all];
       const matchingIds = rows.slice(1).map(matches => new Set(matches.map(row => row.id)));
-      const fresh = rows[0].filter(row => row.updatedAt >= now - CBFCacheModel.MAX_AGE
+      const fresh = rows[0].filter(row => inCourse(row) && row.updatedAt >= now - CBFCacheModel.MAX_AGE
         && matchingIds.every(ids => ids.has(row.id)));
       return {
         ...(overview ? { overview: all.filter(row => row.updatedAt >= now - CBFCacheModel.MAX_AGE)
           .map(({ id, kind, courseId, metadata }) => ({ id, kind, courseId, ...metadata })) } : {}),
-        lastSync: stamp >= now - CBFCacheModel.MAX_AGE ? stamp : null,
+        lastSync: all.length && stamp >= now - CBFCacheModel.MAX_AGE ? stamp : null,
         count: fresh.length,
+        ...(assessment?.annotations ? { annotations: assessment.annotations } : {}),
         history: (assessment?.history || []).map(question => ({ name: question.name,
           grades: question.grades.filter(grade => grade.at >= now - CBFCacheModel.MAX_AGE)
         })).filter(question => question.grades.length),

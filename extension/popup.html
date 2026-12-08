@@ -9,107 +9,70 @@
   <script src="common.js" defer></script>
   <script src="popup.js" defer></script>
 </head>
-<body class="cbf-ui cbf-app">
-  <a class="skip-link" href="#main">Skip to content</a>
-  <aside class="app-sidebar">
-    <div class="brand">
-      <img src="icons/icon48.png" alt="" width="36" height="36">
-      <span>BetterCrowdmark</span>
+<body class="cbf-ui cbf-popup">
+  <header class="cbf-popup-header">
+    <div class="cbf-popup-brand">
+      <img src="icons/icon48.png" alt="" width="40" height="40">
+      <div><h1>BetterCrowdmark</h1><span id="version"></span></div>
     </div>
-    <nav aria-label="BetterCrowdmark">
-      <a href="#dashboard">Dashboard</a>
-      <a href="#courses">Courses</a>
-      <a href="#analytics">Analytics</a>
-      <a href="#assignments">Assignments</a>
-      <a href="#feedback">Feedback</a>
-      <a href="#study-tools">Study Tools</a>
-      <a href="#settings">Settings</a>
-    </nav>
-  </aside>
-  <main id="main" tabindex="-1">
-    <header class="page-heading">
-      <div><h1 id="page-title" tabindex="-1">Dashboard</h1><p id="page-description"></p></div>
-      <button id="cache-refresh" type="button" class="cbf-button">Sync current page</button>
-    </header>
-    <div id="cache-notice" class="cbf-notice" data-tone="neutral">
-      <span class="cbf-spinner" aria-hidden="true" id="cache-spinner"></span>
-      <span id="cache-status" role="status">Checking local data…</span>
-    </div>
-    <div id="view-dashboard" class="view" aria-labelledby="page-title">
-      <dl class="metrics" id="metrics">
-        <div class="card"><dt>Courses</dt><dd id="course-count">—</dd></div>
-        <div class="card"><dt>Assignments</dt><dd id="assignment-count">—</dd></div>
-        <div class="card"><dt>Graded assignments</dt><dd id="graded-count">—</dd></div>
-      </dl>
-      <section class="card">
-        <h2>Saved assignments</h2>
-        <div id="bookmarks"></div>
-      </section>
-    </div>
-    <div id="view-courses" class="view" hidden>
-      <div id="course-list" class="course-list"></div>
-    </div>
-    <div id="view-analytics" class="view" hidden>
-      <section class="card"><h2>Scores by course</h2>
-        <p class="muted">Based on points from graded assignments saved locally. Crowdmark may use different course weights.</p>
-        <div id="analytics"></div>
-      </section>
-      <section class="card"><h2>Question grade history</h2><div id="cache-grades"></div></section>
-    </div>
-    <div id="view-assignments" class="view" hidden>
-      <section class="card">
-        <h2>Assignment list</h2>
-        <div class="filters">
-          <label for="assignment-query">Find an assignment<input id="assignment-query" type="search" placeholder="Search by name"></label>
-          <label for="course-filter">Course<select id="course-filter"><option value="">All courses</option></select></label>
+    <a class="cbf-settings-link" href="#settings">Settings</a>
+  </header>
+  <main>
+    <section class="cbf-popup-card cbf-page-card" aria-labelledby="current-page">
+      <div class="cbf-current-page">
+        <p id="connection" role="status" data-state="pending">Checking connection…</p>
+        <h2 id="current-page">Current tab</h2>
+        <p id="page-name" hidden></p>
+      </div>
+      <div class="cbf-sync">
+        <div>
+          <h3>Synchronization</h3>
+          <p id="cache-status" role="status">Checking current tab…</p>
+          <p id="last-sync" hidden></p>
         </div>
-        <div id="assignment-list"></div>
+        <button id="cache-refresh" type="button" class="cbf-button" hidden>Sync current page</button>
+      </div>
+    </section>
+    <section aria-labelledby="actions-heading">
+      <h2 id="actions-heading">Quick actions</h2>
+      <div class="cbf-popup-actions">
+        <button id="open-tools" type="button" class="cbf-button cbf-primary" hidden>Open page tools</button>
+        <button data-action="bulk" type="button" class="cbf-button" hidden>Bulk download PDFs</button>
+        <button data-action="feedback" type="button" class="cbf-button" hidden>Review feedback</button>
+        <button data-action="pdf" type="button" class="cbf-button" hidden>Download PDF</button>
+        <button data-action="bookmark" type="button" class="cbf-button" hidden>Toggle bookmark</button>
+        <a href="https://app.crowdmark.com/student/courses" target="_blank" rel="noopener noreferrer">Crowdmark Courses</a>
+      </div>
+    </section>
+    <div class="cbf-popup-preferences">
+      <section class="cbf-popup-card" aria-labelledby="features-heading">
+        <h2 id="features-heading">Features</h2>
+        <label class="check-row"><span>Feedback panel</span><input type="checkbox" data-setting="panel"></label>
+        <label class="check-row"><span>Side annotation cards</span><input type="checkbox" data-setting="sideCards"></label>
+        <label class="check-row"><span>Correction checklists</span><input type="checkbox" data-setting="checklists"></label>
+        <label class="check-row"><span>Assignment PDFs</span><input type="checkbox" data-setting="pdf"></label>
+        <label class="check-row"><span>Bulk downloads</span><input type="checkbox" data-setting="bulk"></label>
+        <label class="check-row"><span>Assignment bookmarks</span><input type="checkbox" data-setting="bookmarks"></label>
       </section>
-    </div>
-    <div id="view-feedback" class="view" hidden>
-      <section class="card">
-        <h2>Search saved feedback</h2>
-        <p class="muted">Search for whole keywords from feedback on assessments you’ve opened.</p>
-        <form id="cache-search" class="inline-form" role="search" aria-label="Saved feedback">
-          <label class="sr-only" for="cache-query">Feedback keywords</label>
-          <input id="cache-query" type="search" maxlength="180" placeholder="e.g. induction proof" required>
-          <button type="submit" class="cbf-button cbf-primary">Search</button>
-        </form>
-        <div id="cache-results" hidden></div>
-      </section>
-    </div>
-    <div id="view-study-tools" class="view" hidden>
-      <section class="card">
-        <h2>Correction checklist</h2>
-        <p class="muted">Mark comments as addressed in an assessment’s feedback panel. Open a saved assignment to continue reviewing.</p>
-        <div id="study-bookmarks"></div>
-      </section>
-    </div>
-    <div id="view-settings" class="view" hidden>
-      <section class="card">
-        <h2>Feedback</h2>
-        <label class="check-row"><input type="checkbox" data-setting="panel"> Assessment feedback panel</label>
-        <label class="check-row"><input type="checkbox" data-setting="sideCards"> Side annotation cards</label>
-        <label class="check-row"><input type="checkbox" data-setting="checklists"> Correction checklists</label>
+      <section class="cbf-popup-card" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading">Appearance</h2>
         <label class="range-row"><span>Annotation width</span><output id="width-value" aria-hidden="true"></output><input aria-label="Annotation width" type="range" data-setting="annotationWidth" min="25" max="45"></label>
         <label class="range-row"><span>Comment text size</span><output id="size-value" aria-hidden="true"></output><input aria-label="Comment text size" type="range" data-setting="fontSize" min="12" max="20"></label>
       </section>
-      <section class="card">
-        <h2>Downloads and bookmarks</h2>
-        <label class="check-row"><input type="checkbox" data-setting="pdf"> Assignment PDF downloads</label>
-        <label class="check-row"><input type="checkbox" data-setting="bulk"> Bulk PDF downloads</label>
-        <label class="check-row"><input type="checkbox" data-setting="bookmarks"> Assignment bookmarks</label>
-      </section>
-      <section class="card">
-        <h2>Local data</h2>
-        <p class="muted">Clear all cached grades, feedback keywords, bookmarks, corrections, and preferences on this device.</p>
-        <div class="actions">
-          <button id="reset" type="button" class="cbf-button">Reset settings</button>
-          <button id="cache-clear" type="button" class="cbf-button cbf-danger">Clear local data</button>
-        </div>
-      </section>
     </div>
-    <div id="status" class="cbf-notice action-notice" role="status" data-tone="neutral"></div>
+    <details id="settings" class="cbf-popup-card">
+      <summary>Extension settings</summary>
+      <p>Clear cached grades, feedback keywords, bookmarks, corrections, and preferences on this device.</p>
+      <div class="cbf-popup-actions">
+        <button id="reset" type="button" class="cbf-button">Reset preferences</button>
+        <button id="cache-clear" type="button" class="cbf-button cbf-danger">Clear local data</button>
+      </div>
+    </details>
+    <div id="status" class="cbf-notice cbf-popup-notice" role="status" data-tone="neutral"></div>
   </main>
+  <footer class="cbf-popup-footer">
+    <a href="https://github.com/abdu-ismail/better-crowdmark" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/abdu-ismail/better-crowdmark/issues/new" target="_blank" rel="noopener noreferrer">Report an issue</a>
+  </footer>
 </body>
 </html>

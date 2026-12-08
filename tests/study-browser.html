@@ -1,0 +1,117 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BetterCrowdmark native page integration checks</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<nav class="student-sidenav"><ul class="student-sidenav__nav"><li><a href="/student">Courses</a></li></ul>
+  <a class="student-sidenav__help-link" href="https://www.crowdmark.com/help/">Help</a>
+</nav>
+<main class="main-wrapper">
+  <header class="main-header"><h1>Practice course</h1><ul class="button-group"><li><button>Native course action</button></li></ul></header>
+  <article id="native-content"><a href="/student/assessments/practice-quiz">Native assignment link</a></article>
+</main>
+<p id="result" role="status">Running</p>
+<script src="../extension/common.js"></script>
+<script>
+const base = 'https://app.crowdmark.com/student';
+const initial = base + '/courses/practice';
+const quiz = base + '/assessments/practice-quiz';
+const popup = { id: 'fixture', url: 'chrome-extension://fixture/popup.html' };
+const requests = [];
+let scopeURL = initial;
+let account = 'account-a';
+let listener;
+const parseRoute = CBFCommon.studyRoute;
+CBFCommon.studyRoute = input => parseRoute(input === location.href ? scopeURL : input);
+globalThis.CBFCachePage = { identity: () => account };
+globalThis.chrome ||= {};
+chrome.runtime = {
+  id: popup.id, getURL: () => popup.url,
+  onMessage: { addListener: fn => { listener = fn; } },
+  async sendMessage(message) {
+    requests.push(message);
+    if (message.action === 'search') return { ok: true, matches: [{ id: 'practice-quiz', name: 'Practice quiz' }] };
+    return {
+      ok: true,
+      overview: [{ id: 'practice', kind: 'course', name: 'Practice course' },
+        { id: 'practice-quiz', kind: 'assessment', courseId: 'practice', name: 'Practice quiz', percentage: 80,
+          weighting: { points: 10, percentage: 80 } },
+        { id: 'percentage-quiz', kind: 'assessment', courseId: 'practice', name: 'Percentage quiz', percentage: 37.5 }],
+      bookmarks: { [quiz]: 'Practice quiz' }, correctionCounts: { [quiz]: 1 },
+      history: [{ name: 'Question 1', grades: [{ at: Date.now(), percentage: 66.6667 },
+        { at: Date.now(), percentage: null, pointsEarned: 2 }] }]
+    };
+  }
+};
+</script>
+<script src="../extension/study.js"></script>
+<script>
+const check = (condition, label) => { if (!condition) throw Error(label); };
+const tick = () => new Promise(resolve => setTimeout(resolve, 40));
+const select = selector => document.querySelector(selector);
+const command = (type, url = scopeURL, sender = popup) => {
+  let result;
+  listener({ type, url }, sender, value => { result = value; });
+  return result;
+};
+
+window.addEventListener('load', async () => {
+  try {
+    const native = select('#native-content');
+    const sidebar = select('.student-sidenav');
+    const header = select('header');
+    CBFStudy.mount();
+    const details = select('#cbf-study');
+    check(header.nextElementSibling === details && !details.open && !requests.length, 'closed course tools after native header');
+    check(command('CBF_STUDY_READY').ok && !command('CBF_STUDY_OPEN', quiz).ok, 'scope-specific quick action');
+    check(command('CBF_STUDY_OPEN', scopeURL, { ...popup, tab: { id: 2 } }) === undefined, 'page context cannot invoke popup action');
+    check(command('CBF_STUDY_OPEN').ok, 'open course tools from popup');
+    await tick();
+    const gradeSummary = details.querySelector('.cbf-study-table[aria-label="Cached grades by course"]');
+    check(details.open && gradeSummary?.textContent.includes('80%') && requests[0].url === initial, 'course percentage summary');
+    const grades = details.querySelector('.cbf-study-table[aria-label="Cached assignments"]');
+    check(grades?.closest('details')?.open && grades.textContent.includes('37.5%') && grades.textContent.includes('80%'), 'course-list percentages shown without opening assignments');
+    check(!details.textContent.includes('8 / 10'), 'course progress has no grade fractions');
+    check(!details.textContent.includes('1 addressed'), 'bookmarks reserved for Courses');
+    const form = details.querySelector('form');
+    form.querySelector('input').value = 'practice';
+    form.requestSubmit();
+    await tick();
+    check(form.parentElement.querySelector('li a')?.href === quiz, 'search links back to native page');
+    details.querySelector('summary').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check(!details.open && document.activeElement === details.querySelector('summary'), 'Escape restores focus');
+
+    scopeURL = base + '/courses';
+    header.replaceWith(header.cloneNode(true));
+    CBFStudy.mount();
+    check(select('header').nextElementSibling === details && command('CBF_STUDY_OPEN').ok, 'native Courses navigation');
+    await tick();
+    check(details.textContent.includes('1 addressed'), 'saved assignment and correction count');
+
+    scopeURL = quiz;
+    const graded = document.createElement('header');
+    graded.className = 'cm-assignment__header';
+    const nativeActions = document.createElement('div');
+    nativeActions.className = 'score-view__actions';
+    graded.append(nativeActions);
+    select('header').replaceWith(graded);
+    CBFStudy.mount();
+    check(!details.open && command('CBF_STUDY_OPEN').ok, 'assessment tools replace only previous extension disclosure');
+    await tick();
+    check(details.textContent.includes('Question 1') && details.textContent.includes('66.67%') && !details.querySelector('form'), 'assessment-only question percentages');
+    check(details.textContent.includes('Unavailable') && !details.textContent.includes('2 / 3'), 'question history has no grade fractions');
+    check(sidebar.isConnected && native.isConnected && nativeActions.parentElement === graded, 'native page elements preserved');
+
+    account = null;
+    CBFStudy.mount();
+    check(!details.isConnected && !command('CBF_STUDY_READY').ok, 'remove cached tools on account change');
+    account = 'account-b';
+    nativeActions.remove();
+    CBFStudy.mount();
+    check(!details.isConnected && document.querySelectorAll('#cbf-study').length === 0, 'ungraded layout stays native');
+    select('#result').textContent = 'PASS';
+  } catch (error) {
+    select('#result').textContent = 'FAIL ' + error.message;
+  }
+});
+</script>
