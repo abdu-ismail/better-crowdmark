@@ -1,16 +1,22 @@
 # Manual validation checklist
 
 Use a returned assignment with multiple questions, multi-page work, long comments, mathematical expressions and freehand marks.
+Open `tests/export-browser.html` in Chromium to exercise clean PDF export on a synthetic ungraded submission.
+Open `tests/assessment-review-browser.html` to verify the graded toolbar on a mixed-score, multi-page fixture.
 
 - [ ] Comments appear beside the work on a wide viewport and below work on a narrow viewport.
 - [ ] Long comments do not overlap or wrap one character at a time.
 - [ ] Feedback panel counts comments, groups by question/page and copies feedback.
 - [ ] Jump to page works and original-bubble toggle restores comments.
 - [ ] Download PDF appears beside Print even when no comments exist.
+- [ ] Download PDF appears above the submitted-page previews on an ungraded assignment and in the popup. Confirm the PDF includes the previews in the displayed order. A page with no submission has no PDF button.
 - [ ] Clean export has exactly one PDF page per submission image, in order, no web chrome.
 - [ ] Annotated export displays comments above work and marker positions align with the source.
 - [ ] Original grading marks remain visible in annotated export.
 - [ ] Navigation between assessments updates panel and toolbar without duplicate controls.
+- [ ] Print, Shareable Link, and Hide Feedback retain their native order and parent. With feedback hidden, BetterCrowdmark shows only the actions supported by the information still visible.
+- [ ] On a partially graded assessment, **Review questions** includes explicit deductions. Check jump focus on a multi-page question, persist and remove a bookmark, and confirm earned-only or ungraded questions are excluded.
+- [ ] Export and copy visible written feedback, including rubric feedback. On a page with SVG marks and no comments, the annotated PDF remains available while text actions are hidden.
 - [ ] Course name, course code, and academic term are extracted from visible course headings/breadcrumbs when present.
 - [ ] Course assessment cards extract visible names, due/release/submission dates, grading status, and explicit earned/possible marks; missing values remain unavailable.
 - [ ] Assessment pages extract visible overall scores, question identifiers/scores, feedback text and visible grader roles, rubric criteria, and student-accessible page image metadata.
@@ -27,10 +33,25 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Bookmark assignments in different course categories. Confirm each row moves to the top of its own category and has a bookmark icon before its title. Remove a bookmark and confirm the row returns to its original order.
 - [ ] A course page with assessment links displays Bulk download PDFs.
 - [ ] Bulk export produces a ZIP with correctly named PDFs and an export report when an item fails.
-- [ ] Cancellation stops after the current item and saves any successful PDFs.
-- [ ] One inactive worker tab is reused for a batch and closed after completion or cancellation. Verify that it only comes forward when lazy rendering needs it and the initiating course is still active.
-- [ ] Start batches from two course tabs in the same window. Confirm the second gets a clear busy error. Switch to an unrelated tab, close or navigate the owner, and confirm no tab steals focus and the leased worker is cleaned up.
+- [ ] Bulk export includes a submitted, ungraded assignment alongside a graded assignment. **With feedback when released** exports the ungraded submission as a clean PDF.
+- [ ] Stop an export while an assignment is rendering. The extension closes the inactive worker tab and saves completed PDFs. A stalled or unavailable submission is skipped and the following assignment still exports.
+- [ ] Bulk export uses up to two inactive browser tabs labeled **Exporting PDFs**. Confirm they are reused and closed on completion, cancellation, or timeout. Switch to one while it loads and verify the assignment still exports.
+- [ ] Start batches from two course pages and verify that each course sees only its own submissions. Navigate away from either course and confirm its work stops.
 - [ ] Disabled PDF, bulk, and bookmark features remove their respective controls.
+
+## Native course assignment tools
+
+Open `tests/course-browser.html` for the course controls and `tests/course-background-browser.html` for manual marks and bulk downloads on a synthetic Crowdmark course.
+
+- [ ] Native course categories, table headers, links, and navigation remain in place. Bookmarks stay first in their own category. Selecting **Crowdmark order** restores the original order within each bookmark group.
+- [ ] A native percentage remains visible. A points-only grade gains a percentage. A percentage-only grade shows earned and maximum marks when same-account cached points agree with the visible score.
+- [ ] Compare rows with whole and decimal marks at wide and narrow widths. The earned and maximum marks start on their own line beneath the percentage.
+- [ ] Search titles and combine search with each status filter. A future or undated unsubmitted assignment stays out of **Missing**. An explicit missing status or a past visible deadline with an unsubmitted status appears there.
+- [ ] Check grades, names, dates, and grading status sorting. Rows with no grades or dates sort last for those fields. Confirm newly rendered rows receive controls.
+- [ ] Select all matching rows and deselect an individual row. Confirm the selected PDF dialog contains only the selected rows. Confirm the original bulk action and synchronization still see all native assignments with a filter active.
+- [ ] Export the CSV with a filter active. Inspect all native rows and check that grades are percentages, missing fields are blank, and assignment titles with quotes or formula characters are safe in a spreadsheet.
+- [ ] Open **Course statistics** and verify labels and arithmetic against the assignment rows. Check the trend when two or more graded rows have dates, and check the empty state for a course without grades.
+- [ ] Toggle each course preference in the popup. Check keyboard operation, mobile-width reflow, and cleanup after navigating to another course or assignment.
 
 ## Local data
 
@@ -38,6 +59,7 @@ Use a returned assignment with multiple questions, multi-page work, long comment
 - [ ] Let a course list or assessment update after navigation. Confirm a newly graded row syncs its percentage. Confirm assignments and question history show percentages and that questions with earned-only marks show an unavailable percentage.
 - [ ] Upgrade from a version with cached point scores. Confirm the same assignments and question history dates are available with percentage grades and the course summary keeps its point-based weighting.
 - [ ] Visit a course with published percentages and open BetterCrowdmark course tools without visiting its assignments. Confirm the Cached assignments and grades table shows the percentages from the native rows, including percentages in `strong.u-success-text`.
+- [ ] Visit a course with missing detailed marks and confirm no worker opens before **Sync all grades** is pressed. Verify up to three inactive tabs labeled **Syncing grades**, exact earned and maximum marks, and that a repeat sync skips cached marks.
 - [ ] Confirm multi-page questions increment page numbers, nested feedback appears once, and the history disclosure reports available annotation layer counts without storing coordinates or links.
 - [ ] Refresh the current assessment twice with identical marks. Confirm one history entry per question.
 - [ ] Search a feedback keyword. Confirm the matching assessment opens and the cache contains no image URLs or feedback bodies.
@@ -50,7 +72,7 @@ Open `tests/study-browser.html` in Chromium for the synthetic disclosure and nav
 
 - [ ] On native Courses, a course detail, an ungraded assignment, and a graded assessment, verify the original header, lists, sidebar (where present), and navigation still work. Confirm the BetterCrowdmark disclosure starts closed and appears only beside the matching page header.
 - [ ] Open a graded assessment and expand BetterCrowdmark question history. Confirm only that assessment's question grades appear and no history disclosure appears on an ungraded page without the native score toolbar.
-- [ ] Confirm that Feedback, Download PDF and Bookmark appear in the BetterCrowdmark row directly above Print, Shareable link and Hide feedback.
+- [ ] Confirm that the BetterCrowdmark row is adjacent to Print, Shareable link and Hide feedback and leaves their native section intact.
 - [ ] Compare the BetterCrowdmark actions with native Print at wide and narrow widths. Confirm matching link color, 15px text at weight 510, 24px line height and 8px icon spacing. Check that the Bookmark icon fills when saved and the course's Bulk download PDFs action uses the same link-button styling.
 - [ ] Check the shared color palette in the popup, feedback cards, PDF menu, bulk dialog and sidebar settings. Confirm keyboard focus, addressed feedback, and error states remain easy to distinguish.
 - [ ] Open the popup on Courses, a course, a graded assessment, an ungraded assignment, and an unrelated tab. Verify the detected page name, connection and sync states, and that only available actions are shown. Bulk download should open the native course's BetterCrowdmark dialog. On a graded assessment, check Feedback, PDF, and Bookmark against their on-page controls.

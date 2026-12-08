@@ -375,6 +375,15 @@ test('study tools derive account and scope from the live tab', async () => {
   assert.equal(history.overview, undefined);
   assert.equal(calls.at(-1).assessmentId, 'quiz');
   assert.equal((await request({ action: 'search', query: 'example' })).ok, false);
+  const saveQuestion = overrides => request({ type: 'CBF_CACHE_SAVED', action: 'question-bookmark',
+    student, question: 'id:q1', checked: true, ...overrides });
+  assert.equal((await saveQuestion({ student: 'f'.repeat(64) })).ok, false);
+  assert.equal((await saveQuestion({ question: 'id:q1|invalid' })).ok, false);
+  assert.equal((await saveQuestion()).ok, true);
+  assert.equal(saved.questionBookmarks[assessment + '|id:q1'], true);
+  assert.equal(saved.bookmarks[assessment], 'Practice quiz');
+  assert.equal((await saveQuestion({ checked: false })).ok, true);
+  assert.equal(saved.questionBookmarks[assessment + '|id:q1'], undefined);
 
   tab.url = index;
   const activity = await request();
@@ -383,6 +392,30 @@ test('study tools derive account and scope from the live tab', async () => {
   assert.equal((await request({ action: 'remove', assessmentURL: assessment })).ok, true);
   assert.equal(Object.hasOwn(saved.bookmarks, assessment), false);
   assert.equal(Object.hasOwn(saved.corrections, assessment + '|abc'), true);
+});
+
+test('verified course marks save exact weighting under the course and account', async () => {
+  require('../extension/common.js');
+  const origin = 'https://app.crowdmark.com';
+  const course = origin + '/student/courses/practice';
+  const target = origin + '/student/assessments/quiz';
+  const captured = [];
+  const context = vm.createContext({
+    URL, CBFCommon, CBFCacheModel: model,
+    CBFCacheDB: { save: async entries => { captured.push(...entries); return { updated: 1 }; } },
+    chrome: { runtime: { id: 'fixture', onMessage: { addListener() {} } } }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension/cache-worker.js'), 'utf8'), context);
+  const request = { courseURL: course, targetURL: target, student, visitAt: Date.now() - 1000,
+    marks: { status: 'graded', percentage: 63, score: { earned: 5, possible: 8 } } };
+  assert.equal(await context.CBFSaveCourseMarks({ ...request, targetURL: 'https://example.com/student/assessments/quiz' }), false);
+  assert.equal(await context.CBFSaveCourseMarks({ ...request, student: 'wrong' }), false);
+  assert.ok(await context.CBFSaveCourseMarks(request));
+  const exact = captured.find(entry => entry.kind === 'assessment');
+  assert.equal(exact.courseId, 'practice');
+  assert.equal(exact.metadata.percentage, 63);
+  assert.equal(exact.metadata.weighting.points, 8);
+  assert.equal(exact.metadata.weighting.percentage, 62.5);
 });
 
 test('native Crowdmark avatar scopes sync without an email and rejects an in-page account switch', async () => {

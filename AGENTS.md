@@ -19,7 +19,8 @@ Read `README.md`, `ROADMAP.md`, and `docs/TESTING.md` before making changes that
 - `extension/content.js`: current Crowdmark-page integration and UI. It is large; split responsibilities incrementally only when behavior is covered by tests.
 - `extension/extraction.js`: centralized, read-only extraction and normalization for student-visible Crowdmark course and assessment data.
 - `extension/common.js`: shared URL, image validation, naming, retry, and identifier helpers.
-- `extension/background.js`: privileged message handling, image retrieval, and bulk-download tab lifecycle.
+- `extension/background.js`: privileged image retrieval with course and assessment validation.
+- `extension/bulk-worker.js`: validated inactive assessment tabs for exact marks and bulk PDFs.
 - `extension/pdf.js`, `extension/zip.js`: local PDF and ZIP encoders.
 - `extension/study.js`: optional, route-scoped saved activity, search, and score disclosures on native student pages.
 - `extension/popup.*`: quick actions, preferences, and local data management.

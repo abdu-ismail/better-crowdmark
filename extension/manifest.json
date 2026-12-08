@@ -23,6 +23,8 @@
         "cache-model.js",
         "cache-page.js",
         "study.js",
+        "course.js",
+        "assessment-review.js",
         "content.js"
       ],
       "css": [

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Course background export and marks fixture</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<main>
+  <h1>Fixture course</h1>
+  <table>
+    <thead><tr><th>Title</th><th>Status</th><th>Score</th></tr></thead>
+    <tbody><tr><td><a href="https://app.crowdmark.com/student/assessments/fixture">Practice</a></td>
+      <td><span class="assessment-status is-graded">Graded</span></td><td>63%</td></tr></tbody>
+  </table>
+</main>
+<p id="result">Running</p>
+<script src="../extension/common.js"></script>
+<script src="../extension/pdf.js"></script>
+<script src="../extension/zip.js"></script>
+<script src="../extension/extraction.js"></script>
+<script src="../extension/course.js"></script>
+<script src="../extension/assessment-review.js"></script>
+<script>
+const course = 'https://app.crowdmark.com/student/courses/fixture';
+const target = document.querySelector('main a').href;
+const result = document.querySelector('#result');
+window.addEventListener('error', event => { result.textContent = 'FAIL: ' + event.message; });
+const courseURL = CBFCommon.courseURL;
+CBFCommon.courseURL = url => url === location.href ? course : courseURL(url);
+let overview = [], archive, markRequests = 0, pdfRequests = 0, releases = 0;
+window.chrome = {
+  runtime: { id: 'fixture', onMessage: { addListener() {} }, sendMessage: async message => {
+    if (message.type === 'CBF_CACHE_STUDY') return { ok: true, overview, urls: [] };
+    if (message.type === 'CBF_COURSE_RELEASE') { releases++; return { ok: true }; }
+    if (message.type !== 'CBF_COURSE_ONCE' || message.course !== course || message.target !== target) return null;
+    if (message.mode === 'pdf') { pdfRequests++; return { data: btoa('%PDF-1.4\n/Count 1') }; }
+    markRequests++;
+    overview = [{ id: 'fixture', kind: 'assessment', weighting: { points: 8, percentage: 62.5 } }];
+    return { ok: true };
+  } },
+  storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } }
+};
+window.CBFCachePage = { identity: () => 'fixture',
+  account: async () => 'fixture', visitAt: () => 1, sync: async () => ({ ok: true }) };
+window.CBFStudy = { mount() {}, refreshHistory() {}, needsMount: () => false };
+CBFExtract.observe = onUpdate => onUpdate(CBFExtract.extract(document, course));
+const createURL = URL.createObjectURL.bind(URL);
+URL.createObjectURL = blob => {
+  if (blob.type === 'application/zip') archive = blob;
+  return createURL(blob);
+};
+HTMLAnchorElement.prototype.click = function () {};
+</script>
+<script src="../extension/content.js"></script>
+<script>
+(async () => {
+  function check(condition, message) { if (!condition) throw Error(message); }
+  async function waitUntil(condition) {
+    for (let n = 0; n < 100 && !condition(); n++) await new Promise(resolve => setTimeout(resolve, 50));
+    return condition();
+  }
+  try {
+    await new Promise(resolve => setTimeout(resolve, 800));
+    check(markRequests === 0, 'Visiting the course opened a grade worker');
+    document.querySelector('#cbf-course-sync').click();
+    check(await waitUntil(() => document.querySelector('.cbf-course-breakdown')?.textContent.includes('Earned 5')),
+      'Manual sync did not fill exact earned marks');
+    check(await waitUntil(() => !document.querySelector('#cbf-course-sync').disabled), 'Sync did not finish');
+    document.querySelector('#cbf-course-sync').click();
+    check(await waitUntil(() => document.querySelector('.cbf-course-status').textContent.includes('up to date')),
+      'Cached grades were not skipped');
+    check(markRequests === 1, 'Repeat sync loaded duplicates');
+    document.querySelector('#cbf-bulk').click();
+    document.querySelector('#cbf-bulk-dialog .cbf-primary').click();
+    check(await waitUntil(() => archive), 'Course export did not produce a ZIP');
+    const raw = new TextDecoder().decode(await archive.arrayBuffer());
+    check(raw.includes('%PDF-') && raw.includes('Practice.pdf') && raw.includes('/Count 1'), 'ZIP is missing the PDF');
+    check(pdfRequests === 1 && releases >= 2, 'Export did not release its background worker');
+    result.textContent = 'PASS';
+  } catch (error) { result.textContent = 'FAIL: ' + error.message; }
+})();
+</script>
+</html>

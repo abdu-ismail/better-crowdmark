@@ -9,8 +9,9 @@ Crowdmark's own student dashboard, sidebar, course pages, assessment pages, and 
 | Surface | BetterCrowdmark role |
 | --- | --- |
 | Native Courses page | Collapsed saved activity disclosure with bookmarks, correction counts, cached course links, assignment filters, and locally indexed feedback search. |
-| Native course page | Bulk downloads and a collapsed disclosure with course-scoped percentage grades, assignment search, and feedback search. |
-| Native graded assessment | Feedback, side annotations, correction checklists, PDF export, bookmarks, and an optional question history disclosure. Native Print, sharing, and feedback controls remain available. |
+| Native course page | Native assignment-row grades, search, filters, in-category sorting, selection, ZIP and CSV exports, calculated statistics, and a course-scoped cached feedback disclosure. |
+| Native graded assessment | A compact BetterCrowdmark toolbar beside the native actions, with clean and annotated PDFs, text exports, clipboard feedback, deduction navigation, and question bookmarks. Side annotations, correction checklists, assignment bookmarks, and optional question history remain available. |
+| Native ungraded assessment | Clean PDF export above the visible submission preview when Crowdmark provides page images. |
 | Native sidebar | Attributed BetterCrowdmark settings above Help, with a disclosure contained in the sidebar. |
 | Extension popup | Quick actions for the current tab, feature preferences, and local data management. |
 
@@ -27,7 +28,7 @@ BetterCrowdmark is a Manifest V3 Chromium extension with no build step, package 
 - **Correction tracking:** addressed state is stored in `chrome.storage.local` using URL-scoped hashed comment identifiers.
 - **Assignment bookmarks:** assessment URL/title pairs are stored locally and displayed in Saved activity on the native Courses page.
 - **PDF exports:** creates image-only PDFs locally; optional annotations include extracted comments, numbered markers, and selected freeform/box SVG marks.
-- **Course bulk export:** validates links against the live course, reuses one normally inactive worker tab per browser window, and reports unsuccessful assessments in the ZIP.
+- **Course bulk export:** validates links against the live course, renders up to two PDFs in parallel in labeled inactive tabs, and reports unsuccessful assessments in the ZIP. **Sync all grades** uses up to three labeled tabs to read missing detailed marks from released assessments on request.
 - **Customization:** the sidebar entry provides quick toggles. The popup also provides annotation width and font size, sync, and local data management.
 - **Branding and privacy posture:** existing BetterCrowdmark name, assets, and local-first processing are in place. Preserve them. The repository uses PolyForm Noncommercial 1.0.0; it is source-available under that license, not OSI-approved open source.
 
@@ -82,7 +83,7 @@ Student-data selectors and normalization are centralized in `extension/extractio
 - [ ] Validate/normalize settings at load and write boundaries.
 - [x] Bound correction and bookmark storage without persisting raw comment text.
 - [ ] Add early image/canvas/export bounds and clear per-page failure messages.
-- [ ] Update `docs/TESTING.md` to reflect the reused single worker tab and cover cancellation, tab closure, and navigation failure.
+- [x] Update `docs/TESTING.md` to cover inactive-tab export, cancellation, and course navigation.
 
 **Acceptance criteria**
 
@@ -90,7 +91,7 @@ Student-data selectors and normalization are centralized in `extension/extractio
 - Tests demonstrate extraction from fixtures and fail clearly when expected DOM elements are absent.
 - Concurrent checklist and bookmark changes do not silently discard each other.
 - Oversized or malformed image inputs are rejected before avoidable large allocations.
-- Bulk failures/cancellation leave no extension-created worker tab behind when the browser still permits cleanup.
+- Bulk failures and cancellation release the temporary inactive tab.
 
 ### Phase 2 — Incremental modularization
 

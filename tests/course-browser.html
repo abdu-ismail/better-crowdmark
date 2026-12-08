@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Course assignment tools fixture</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<main>
+  <h1>Fixture course</h1>
+  <table>
+    <thead><tr><th>Assignment</th><th>Status</th><th>Due Date</th><th>Score</th></tr></thead>
+    <tbody>
+      <tr id="quiz"><td><a href="https://app.crowdmark.com/student/assessments/quiz">Quiz 1</a></td><td><span class="assessment-status is-graded">Graded</span></td><td><time datetime="2026-10-01">Oct 1</time></td><td><strong class="u-success-text">25%</strong></td></tr>
+      <tr id="test"><td><a href="https://app.crowdmark.com/student/assessments/test">Test 1</a></td><td>Graded</td><td><time datetime="2026-10-02">Oct 2</time></td><td>9 / 10</td></tr>
+      <tr id="lab"><td><a href="https://app.crowdmark.com/student/assessments/lab">Lab 1</a></td><td>Graded</td><td></td><td><strong class="u-success-text">90%</strong></td></tr>
+      <tr id="missing"><td><a href="https://app.crowdmark.com/student/assessments/missing">Quiz 2</a></td><td>Not submitted</td><td><time datetime="2001-01-02">Jan 2</time></td><td></td></tr>
+      <tr id="hidden" hidden><td><a href="https://app.crowdmark.com/student/assessments/hidden">Test 2</a></td><td>Graded</td><td></td><td>100%</td></tr>
+    </tbody>
+  </table>
+</main>
+<p id="result" role="status">Running</p>
+<script src="../extension/common.js"></script>
+<script src="../extension/extraction.js"></script>
+<script src="../extension/course.js"></script>
+<script>
+(async () => {
+  const select = selector => document.querySelector(selector);
+  const check = (value, message) => { if (!value) throw new Error(message); };
+  let selection, blob;
+  const tools = CBFCourse.create({ openBulk: urls => { selection = urls; },
+    saveBlob: value => { blob = value; }, sortRows: () => {} });
+  const url = 'https://app.crowdmark.com/student/courses/fixture';
+  const snapshot = CBFExtract.extract(document, url);
+  const rows = Array.from(document.querySelectorAll('tbody a')).map(link =>
+    ({ link, row: link.closest('tr'), url: link.href }));
+  const cache = new Map([
+    ['quiz', { weighting: { points: 20, percentage: 25 } }],
+    ['lab', { weighting: { points: 8, percentage: 90 } }]
+  ]);
+  const settings = { ...CBFCommon.defaults, courseColors: true };
+  try {
+    tools.update(snapshot, rows, settings, cache, url);
+    document.documentElement.setAttribute('data-cbf-course-filter', '');
+    check(select('#quiz strong').textContent === '25%', 'native score changed');
+    const bounds = selector => select(selector).getBoundingClientRect();
+    const checkMarks = () => {
+      for (const id of ['quiz', 'lab']) {
+        check(bounds(`#${id} .cbf-course-breakdown`).top >= bounds(`#${id} strong`).bottom,
+          'marks appeared beside the native percentage');
+        check(bounds(`#${id} .cbf-course-breakdown`).left === bounds(`#${id} .cbf-course-grade-indicator`).left,
+          'marks are not aligned to the score column');
+      }
+      check(bounds('#quiz .cbf-course-breakdown > :last-child').left
+        === bounds('#lab .cbf-course-breakdown > :last-child').left, 'maximum marks shifted between rows');
+    };
+    checkMarks();
+    select('main').style.width = 'min(100%, 360px)';
+    checkMarks();
+    select('main').style.removeProperty('width');
+    check(select('#quiz .cbf-course-breakdown > :first-child').textContent === 'Earned 5', 'cached marks absent');
+    check(select('#lab .cbf-course-breakdown > :last-child').textContent === 'Max 8', 'maximum marks absent');
+    check(select('#test .cbf-course-percentage').textContent === '90%', 'computed percentage absent');
+    check(select('#quiz .cbf-course-grade-indicator').dataset.tone === 'low', 'grade color absent');
+    const stats = select('.cbf-course-stats-trigger');
+    check(stats.getAttribute('aria-expanded') === 'false', 'statistics opened by default');
+    stats.click();
+    check(stats.getAttribute('aria-expanded') === 'true' && select('canvas').getClientRects().length,
+      'statistics did not open');
+    check(select('.cbf-course-metrics').textContent.includes('68.33%'), 'incorrect calculated summary');
+    const search = select('input[type="search"]');
+    search.value = 'quiz';
+    search.dispatchEvent(new Event('input'));
+    check(!select('#test').getClientRects().length, 'search did not hide row');
+    check(CBFExtract.extract(document, url).assessments.length === 4, 'filter affected extraction');
+    select('.cbf-course-actions input[type="checkbox"]').click();
+    select('#missing .cbf-course-select').click();
+    select('button[aria-haspopup="dialog"]').click();
+    check(selection.size === 1 && selection.has(rows[0].url), 'bulk selection ignored visible checked rows');
+    const filter = select('.cbf-course-fields label:last-child select');
+    filter.value = 'missing';
+    filter.dispatchEvent(new Event('change'));
+    check(select('#missing').getClientRects().length && !select('#quiz').getClientRects().length, 'status filter failed');
+    select('button[aria-label="Export course grades as CSV"]').click();
+    check((await blob.text()).includes('Test 1'), 'CSV omitted filtered assignment');
+    check(!(await blob.text()).includes('Test 2'), 'CSV included native hidden assignment');
+    CBFExtract.withNativeCourseRows(document, () =>
+      tools.update(snapshot, rows, { ...settings, courseGrades: false, courseColors: false,
+        courseSelect: false, courseFilter: false, courseSearch: false }, cache, url));
+    check(!select('#quiz .cbf-course-grade, #quiz .cbf-course-select'), 'disabled controls remained');
+    check(select('#quiz').getClientRects().length, 'disabled filters left native row hidden');
+    tools.update(null, [], settings, new Map(), 'other-page');
+    check(!select('#cbf-course-controls'), 'course UI remained after navigation');
+    select('#result').textContent = 'PASS';
+  } catch (error) {
+    select('#result').textContent = 'FAIL ' + error.message;
+  }
+})();
+</script>
+</html>

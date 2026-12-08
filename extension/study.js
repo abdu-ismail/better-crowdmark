@@ -10,7 +10,7 @@
     assessment: 'BetterCrowdmark question history'
   };
   const statuses = { graded: 'Graded', pending: 'Pending', submitted: 'Submitted',
-    'not-submitted': 'Not submitted', upcoming: 'Upcoming' };
+    'not-submitted': 'Not submitted', missing: 'Missing', upcoming: 'Upcoming' };
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const gradeText = value => Number.isFinite(value) ? number.format(value) + '%' : 'Unavailable';
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });

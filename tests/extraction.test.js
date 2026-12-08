@@ -145,6 +145,47 @@ test('score and term normalization reject ambiguous or invalid values',()=>{
   assert.equal(extract.route('https://example.com/student/assessments/x').type,'unknown');
 });
 
+test('ungraded export reads ordered submitted review images and excludes draft previews', () => {
+  const url = 'https://app.crowdmark.com/student/assessments/ungraded-fixture';
+  const preview = page => ({ tag: 'div', attrs: { class: 'submitted-page submitted-page--image' }, children: [
+    { tag: 'img', attrs: { alt: `Page ${page} of student work`,
+      src: `https://assets.crowdmark.com/assignments/fixture/pages/${page}?signature=synthetic` } }
+  ] });
+  const doc = makeDocument({ url, tree: { tag: 'main', children: [
+    { tag: 'h1', text: 'Practice' },
+    { tag: 'div', attrs: { class: 'assigned-submit__submission-review' }, children: [
+      { tag: 'div', attrs: { class: 'assigned-submit__question' }, children: [preview(1), preview(2)] }
+    ] },
+    { tag: 'div', attrs: { class: 'other-preview' }, children: [preview(3)] }
+  ] } });
+  const result = extract.extract(doc, url);
+  assert.equal(result.assessment.score, null);
+  assert.deepEqual(Array.from(result.assessment.submissionPages, page => page.image.url), [
+    'https://assets.crowdmark.com/assignments/fixture/pages/1',
+    'https://assets.crowdmark.com/assignments/fixture/pages/2'
+  ]);
+});
+
+test('question review accepts only explicit visible deductions or comparable marks', () => {
+  const url = 'https://app.crowdmark.com/student/assessments/review-fixture';
+  const question = (id, earned, fields) => ({
+    tag: 'div', attrs: { class: 'page__question-anchor', 'data-question-id': id }, children: [
+      { tag: 'span', attrs: { class: 'cm-label' }, text: id },
+      { tag: 'span', attrs: { class: 'cm-points' }, text: earned },
+      ...fields
+    ]
+  });
+  const doc = makeDocument({ url, tree: { tag: 'main', children: [
+    question('known-max', '2', [{ tag: 'span', attrs: { class: 'question-maximum' }, text: '5 points' }]),
+    question('hidden-max', '2', [{ tag: 'span', attrs: { class: 'question-maximum', hidden: '' }, text: '5 points' }]),
+    question('explicit-loss', '', [{ tag: 'span', attrs: { class: 'question-deduction' }, text: '1 point deducted' }]),
+    question('comment-only', '2', [{ tag: 'span', attrs: { class: 'comment__preview-points' }, text: '3 points deducted' }])
+  ] } });
+  const deductions = extract.reviewQuestions(doc).filter(item => item.pointsLost > 0);
+  assert.deepEqual(Array.from(deductions, item => [item.key, item.pointsLost]), [['id:known-max', 3], ['id:explicit-loss', 1]]);
+  assert.equal(deductions[0].anchor.getAttribute('data-question-id'), 'known-max');
+});
+
 test('missing student-visible fields return warnings instead of throwing',()=>{
   const empty={title:'Crowdmark',url:'https://app.crowdmark.com/student/assessments/empty',tree:{tag:'main',children:[{tag:'h1',text:'Assessment'}]}};
   const result=extract.extract(makeDocument(empty),empty.url);

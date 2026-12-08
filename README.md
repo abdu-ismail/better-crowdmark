@@ -20,8 +20,9 @@
 - **Annotations:** Use side cards or switch back to Crowdmark’s original comment bubbles.
 - **Correction checklists:** Mark feedback as addressed and save your progress locally.
 - **Bookmarks:** Pin saved assignments within their course category and revisit them from **Saved activity**.
+- **Question review:** Jump to visible deductions and bookmark questions to revisit when you reopen the assessment.
 - **Exports:** Download clean or annotated PDFs. Export several assignments from a course as a ZIP.
-- **Course tools:** See cached grades as percentages, search saved feedback, and view question grade history.
+- **Course tools:** Search, filter, sort, and select assignments in the native list. View percentages, available marks, and calculated statistics, or export grades as CSV.
 - **Toolbar popup:** Check your sync status, open page tools, and change feature and appearance settings.
 
 ## Installation
@@ -39,24 +40,32 @@ No build step or dependency installation is required.
 
 - Select **Feedback** beside the native assessment controls. Math is converted to readable text, and some formatting may be lost.
 - Select **Bookmark** to save the assignment. Manage bookmarks under **BetterCrowdmark saved activity** on Crowdmark Courses.
-- Select **Download PDF** and choose **With feedback** or **Without feedback**. Leave Crowdmark feedback visible for annotated exports. PDFs are reconstructed from the page images. Refresh the assignment if an image link expires.
+- Download an **Original submission** PDF from the page images, or a **Graded submission** PDF when annotations are visible.
+- Use **Export feedback** for a text file or **Copy all feedback** for the clipboard. Both include visible comments and rubric feedback.
+- Open **Review questions** to jump to questions with explicit deductions or bookmark them. An earned-only mark gives no indication of how many points were deducted.
 
 ### Download from a course
 
 - Select **Bulk download PDFs**, choose the assignments and format, then download the ZIP.
-- Keep the course tab open. BetterCrowdmark reuses one export tab and may bring it forward if Crowdmark delays rendering. The ZIP includes a report for skipped items.
+- To download a subset, check assignments individually or use **Select all matching**, then choose **Download selected PDFs**.
+- Keep the course tab open. BetterCrowdmark exports up to two PDFs at a time in tabs labeled **Exporting PDFs** and closes the inactive worker tabs after the batch. Unavailable submissions are listed in the ZIP report. **Stop export** saves completed PDFs.
 - Bulk limits are **20 MB per PDF** and **200 MB per batch**.
 
 ### Sync and customize
 
 - Visible records sync automatically as Crowdmark renders them. Use **Sync current page** in the popup to refresh manually and see the last sync time.
+- Select **Sync all grades** on the course page or in the popup to fill in missing earned and maximum marks for released assessments. The sync skips cached marks and reads up to three assignments at a time in tabs labeled **Syncing grades**. Visiting a course only syncs what’s visible there and opens no tabs.
 - Open **BetterCrowdmark course tools** for cached assignment grades and feedback search. Question history is available on graded assignments.
+- Open **Course statistics** above the assignment list for an equally weighted average, high and low scores, and a trend when dates are available. Crowdmark’s official course grade may use different weights.
+- **Export grades** downloads a CSV of every assignment in the native list, including rows hidden by search or filters. Missing marks stay blank.
+- Configure the course controls individually under **Settings → Course assignment tools** in the popup. Grade colors are off by default.
 - Use the popup to change annotation width or text size. Quick feature toggles are also available under **BetterCrowdmark settings** above **Help**.
 
 ## Privacy and local data
 
 - BetterCrowdmark reads student-visible content from the open Crowdmark page. Data and PDF processing stay in your browser.
 - The local cache stores course and assignment details, percentage grades, annotation summaries, hashed feedback keywords, and sync timestamps. Raw feedback, grader names, submission images, and image URLs stay out of the cache.
+- Question bookmarks store up to **250** question identifiers per account. Existing assignment bookmarks and corrections keep their current format.
 - Local data is scoped to the visible signed-in account. Reload the Crowdmark page after switching accounts.
 - The cache keeps up to **600 records** across accounts for **120 days** and up to **eight grade observations** per question. The cached course summary uses available point totals as weights. Crowdmark may apply different weights.
 - **Clear local data** in the popup removes saved BetterCrowdmark data and preferences for all accounts in this browser profile.

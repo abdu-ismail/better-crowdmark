@@ -22,6 +22,15 @@ test('ZIP headers, CRC and local data',async()=>{
  assert.equal(b.readUInt32LE(0),0x04034b50);assert.equal(b.readUInt32LE(14),0xcbf43926);assert.equal(b.subarray(35,44).toString(),'123456789');assert.equal(b.readUInt32LE(b.length-22),0x06054b50);assert.equal(b.readUInt16LE(b.length-12),1);
 });
 
+test('bulk ZIP yields between checksum chunks and matches the standard archive', async () => {
+ const files = [{ name: 'A.pdf', data: new Uint8Array(2_010_000).fill(88) },
+   { name: 'export-report.txt', data: new TextEncoder().encode('Skipped a submission') }];
+ let yields = 0;
+ const archive = await CBFZip.zipAsync(files, async () => { yields++; });
+ assert.ok(yields >= 5);
+ assert.deepEqual(new Uint8Array(await archive.arrayBuffer()), new Uint8Array(await CBFZip.zip(files).arrayBuffer()));
+});
+
 test('bulk export accepts SPA navigation while restricting origin and routes',()=>{
  const sender={origin:'https://app.crowdmark.com',url:'https://app.crowdmark.com/student/courses',frameId:0,tab:{id:1}};
  const course='https://app.crowdmark.com/student/courses/macm101';

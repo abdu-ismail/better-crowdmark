@@ -6,10 +6,16 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (message?.type !== 'CBF_IMAGE') return;
   (async () => {
     try {
-      if ((sender.origin || new URL(sender.url).origin) !== 'https://app.crowdmark.com' || sender.frameId !== 0 || !sender.tab) throw Error('Invalid sender');
+      const origin = sender.origin || new URL(sender.url).origin;
+      if (sender.id !== chrome.runtime.id || origin !== 'https://app.crowdmark.com'
+          || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) {
+        throw Error('Invalid sender');
+      }
       const url = CBFCommon.assetURL(message.url);
       if (!url) throw Error('Unsupported page image host');
-      const response = await fetch(url, {credentials:'omit', redirect:'error'});
+      const tab = await chrome.tabs.get(sender.tab.id);
+      if (!CBFCommon.assessmentURL(tab.url)) throw Error('Invalid sender');
+      const response = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw Error('Page image unavailable (' + response.status + ')');
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length > 25e6) throw Error('Page image exceeds 25 MB');

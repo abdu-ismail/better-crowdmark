@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Graded assessment review fixture</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<header class="cm-assignment__header">
+  <div class="header-section__total-score">
+    <div class="total-score__score-breakdown">Practice assessment</div>
+    <div class="score-view__actions"><button id="print">Print</button><button>Shareable link</button><button>Hide feedback</button></div>
+  </div>
+</header>
+<main>
+  <section class="score-view__page-container">
+    <div class="page__question-anchor" data-question-id="q1" id="first-question">
+      <span class="cm-label">Question 1</span><span class="cm-points">3 / 5</span>
+    </div>
+    <div class="score-view__page" data-page-id="first">
+      <img alt="Page of student work">
+      <svg class="freeform-annotations" width="80" height="80" viewBox="0 0 80 80"><path d="M6 14l20 20" stroke="red"/></svg>
+      <div class="cm-comment" data-comment-id="fixture-note"><span data-testid="comment-text">Show the intermediate step.</span></div>
+    </div>
+    <div class="score-view__page" data-page-id="second"><img alt="Page of student work"></div>
+  </section>
+  <section class="score-view__page-container">
+    <div class="page__question-anchor" data-question-id="q2">
+      <span class="cm-label">Question 2</span><span class="cm-points">4</span>
+    </div>
+    <div class="page__question-anchor" data-question-id="q3">
+      <span class="cm-label">Question 3</span>
+    </div>
+  </section>
+  <table class="rubric"><tr><th>Reasoning</th><td data-testid="feedback-text">Explain the assumption.</td></tr></table>
+</main>
+<p id="result">Running</p>
+<script src="../extension/common.js"></script>
+<script src="../extension/pdf.js"></script>
+<script src="../extension/zip.js"></script>
+<script src="../extension/extraction.js"></script>
+<script src="../extension/course.js"></script>
+<script src="../extension/assessment-review.js"></script>
+<script>
+const fixtureURL = 'https://app.crowdmark.com/student/assessments/review-fixture';
+const originalAssessmentURL = CBFCommon.assessmentURL;
+CBFCommon.assessmentURL = input => input === location.href ? fixtureURL : originalAssessmentURL(input);
+let updated, saved = {}, clipboard = '', downloaded, blob;
+CBFExtract.observe = callback => {
+  updated = () => callback(CBFExtract.extract(document, fixtureURL));
+  updated();
+};
+window.chrome = {
+  runtime: { id: 'fixture', onMessage: { addListener() {} }, sendMessage: async message => {
+    if (message.type !== 'CBF_CACHE_SAVED') return { ok: false };
+    if (message.action === 'question-bookmark') {
+      const key = message.url + '|' + message.question;
+      if (message.checked) saved[key] = true;
+      else delete saved[key];
+      return { ok: true };
+    }
+    return { ok: true, questionBookmarks: { ...saved } };
+  } },
+  storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } }
+};
+window.CBFCachePage = { identity: () => 'fixture', account: async () => 'fixture', sync: async () => null };
+window.CBFStudy = { mount() {}, needsMount: () => false };
+Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { clipboard = text; } } });
+const image = document.createElement('canvas');
+image.width = image.height = 128;
+for (const img of document.images) img.src = image.toDataURL();
+HTMLCanvasElement.prototype.toBlob = function (callback, format, quality) {
+  const bytes = Uint8Array.from(atob(this.toDataURL(format, quality).split(',')[1]), char => char.charCodeAt(0));
+  callback(new Blob([bytes], { type: format }));
+};
+const createURL = URL.createObjectURL.bind(URL);
+URL.createObjectURL = content => { blob = content; return createURL(content); };
+HTMLAnchorElement.prototype.click = function () { downloaded = this.download; };
+let printClicks = 0;
+document.querySelector('#print').onclick = () => { printClicks++; };
+</script>
+<script src="../extension/content.js"></script>
+<script>
+(async () => {
+  const select = selector => document.querySelector(selector);
+  const check = (condition, message) => { if (!condition) throw Error(message); };
+  const click = selector => select(selector).click();
+  const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+  try {
+    await settle();
+    const nativeToolbar = select('.score-view__actions');
+    const nativeParent = nativeToolbar.parentElement;
+    const review = select('#cbf-assessment-tools');
+    check(nativeToolbar.parentElement === nativeParent && nativeParent.nextElementSibling === review, 'native toolbar was moved');
+    check([...nativeToolbar.children].map(button => button.textContent).join(',') === 'Print,Shareable link,Hide feedback',
+      'native actions changed');
+    click('#print');
+    check(printClicks === 1, 'Print handler was altered');
+    click('#cbf-pdf-trigger');
+    check([...select('#cbf-menu').children].map(item => item.textContent).join(',') ===
+      'Original submission,Graded submission with annotations', 'PDF options missing');
+    document.body.click();
+    click('#cbf-review-copy');
+    await settle();
+    check(clipboard.includes('Show the intermediate step.') && clipboard.includes('Explain the assumption.'),
+      'clipboard omitted written or rubric feedback');
+    [...review.querySelectorAll('button')].find(item => item.textContent === 'Export feedback').click();
+    check(downloaded === 'review-fixture-feedback.txt' && (await blob.text()).includes('Question 1 · Page 1'), 'text export omitted page context');
+    [...review.querySelectorAll('button')].find(item => item.textContent === 'Review questions').click();
+    check(select('.cbf-review-list').textContent.includes('2 points deducted')
+      && !select('.cbf-review-list').textContent.includes('Question 2')
+      && !select('.cbf-review-list').textContent.includes('Question 3'), 'partial grades produced unsupported deductions');
+    click('[aria-label="Bookmark Question 1"]');
+    await settle();
+    check(saved[fixtureURL + '|id:q1'] && select('[aria-label="Remove bookmark for Question 1"]'), 'bookmark was not saved');
+    click('[aria-label="Remove bookmark for Question 1"]');
+    await settle();
+    check(!saved[fixtureURL + '|id:q1'], 'bookmark was not removed');
+    click('[aria-label="Jump to Question 1"]');
+    check(document.activeElement.id === 'first-question', 'jump did not move keyboard focus to the question');
+    for (const [index, suffix] of ['-original.pdf', '-feedback.pdf'].entries()) {
+      click('#cbf-pdf-trigger');
+      select('#cbf-menu').children[index].click();
+      for (let attempt = 0; !downloaded?.endsWith(suffix) && attempt < 80; attempt++) await settle();
+      check(downloaded?.endsWith(suffix) && (await blob.text()).includes('/Count 2'), 'PDF omitted submission pages');
+    }
+    select('.cm-comment').remove();
+    select('.rubric').remove();
+    updated();
+    click('#cbf-pdf-trigger');
+    check(select('#cbf-menu')?.children.length === 2 && select('#cbf-review-copy').hidden,
+      'annotation-only assessment showed unavailable written-feedback actions');
+    select('svg.freeform-annotations').remove();
+    updated();
+    check(select('#cbf-pdf-trigger').textContent.includes('Download original PDF') && select('#cbf-menu').hidden,
+      'download menu appeared without graded annotations');
+    check(![...review.querySelectorAll('button')].some(item => item.textContent === 'Redo practice'),
+      'an unrelated practice action was added');
+    select('#result').textContent = 'PASS';
+  } catch (error) { select('#result').textContent = 'FAIL: ' + error.message; }
+})();
+</script>
+</html>

@@ -7,7 +7,7 @@
   /**
    * @typedef {{earned:number, possible:number|null, raw:string}} CBFScore
    * @typedef {{season:string, year:number, label:string}} CBFTerm
-   * @typedef {{id:string|null, url:string, name:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, source:string}} CBFAssessmentSummary
+   * @typedef {{id:string|null, url:string, name:string, status:string, dueAt:string|null, availableAt:string|null, submittedAt:string|null, gradedAt:string|null, score:CBFScore|null, percentage:number|null, source:string}} CBFAssessmentSummary
    * @typedef {{id:string|null, name:string|null, code:string|null, term:CBFTerm|null, url:string|null}} CBFCourse
    * @typedef {{id:string|null, name:string, score:CBFScore|null, pageNumbers:number[]}} CBFQuestion
    * @typedef {{id:string|null, questionId:string|null, question:string, pageNumber:number, text:string, author:string|null, authorRole:'ta'|'instructor'|'unknown', x:number, y:number, source:string}} CBFComment
@@ -34,10 +34,18 @@
   };
   function visible(node) {
     if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return false;
-    if (node.closest?.('[hidden], [aria-hidden="true"], #cbf-study')) return false;
+    if (node.closest?.('[hidden], [aria-hidden="true"], #cbf-study, .cbf-course-grade')) return false;
     if (typeof node.getClientRects === 'function' && node.getClientRects().length === 0) return false;
     if (root.getComputedStyle && ['hidden', 'collapse'].includes(root.getComputedStyle(node).visibility)) return false;
     return true;
+  }
+  // Suspend only BetterCrowdmark's presentation filter during synchronous reads.
+  function withNativeCourseRows(doc, read) {
+    const html = doc?.documentElement;
+    if (!html?.hasAttribute?.('data-cbf-course-filter')) return read();
+    html.removeAttribute('data-cbf-course-filter');
+    try { return read(); }
+    finally { html.setAttribute('data-cbf-course-filter', ''); }
   }
   function fieldText(node) {
     if (!visible(node)) return '';
@@ -113,6 +121,15 @@
     const cell = column >= 0 ? row.children[column] : null;
     return visible(cell) ? cell : null;
   }
+  function courseGrade(cell) {
+    const raw = fieldText(cell);
+    const percentages = Array.from(raw.matchAll(/(-?\d+(?:\.\d+)?)\s*%/g), match => Number(match[1]));
+    const points = raw.replace(/\(?-?\d+(?:\.\d+)?\s*%\)?/g, '').replace(/^[\s·|,]+|[\s·|,]+$/g, '');
+    const score = parseScore(points);
+    const percentage = percentages.length === 1 && Number.isFinite(percentages[0]) && (!points || score)
+      ? percentages[0] : nativePercentage(cell);
+    return { score, percentage };
+  }
   function dateValue(node) {
     const value = node?.getAttribute?.('datetime') || node?.getAttribute?.('data-date');
     if (!value) return null;
@@ -131,12 +148,23 @@
       else if (!result.gradedAt && /graded|returned|marked/.test(label)) result.gradedAt = iso;
       else if (!result.availableAt && /available|opens|released/.test(label)) result.availableAt = iso;
     }
+    if (node?.matches?.('tr')) for (const [key, heading] of [
+      ['dueAt', /^(?:due|deadline)(?: date)?$/i],
+      ['submittedAt', /^submitted(?: at| on| date)?$/i],
+      ['gradedAt', /^(?:graded|returned)(?: at| on| date)?$/i],
+      ['availableAt', /^(?:available|released)(?: at| on| date)?$/i]
+    ]) {
+      if (result[key]) continue;
+      const cell = labelledCell(node, heading);
+      result[key] = dateValue(first(cell, ['time[datetime], [data-date]'])) || dateValue(cell);
+    }
     return result;
   }
   function gradingStatus(value) {
     const s = clean(value).toLowerCase();
-    if (/not submitted|not yet submitted|missing submission/.test(s)) return 'not-submitted';
-    if (/not yet (?:graded|marked)|awaiting (?:grading|feedback)|pending (?:grade|review)|ungraded/.test(s)) return 'pending';
+    if (/^(?:missing|overdue)$|missing submission/.test(s)) return 'missing';
+    if (/not submitted|not yet submitted/.test(s)) return 'not-submitted';
+    if (/not (?:yet )?(?:graded|marked)|awaiting (?:grading|feedback)|pending (?:grade|review)|ungraded/.test(s)) return 'pending';
     if (/graded|marked|returned|feedback available|score released/.test(s)) return 'graded';
     if (/submitted|submission received/.test(s)) return 'submitted';
     if (/upcoming|not open|opens on/.test(s)) return 'upcoming';
@@ -163,10 +191,10 @@
       const statusNode = nativeStatus || first(container, ['[data-testid*="status" i]']);
       const status = nativeStatus?.matches?.('.is-graded') ? 'graded'
         : gradingStatus(text(statusNode || labelledCell(container, /^status$/i)) || text(container));
-      const grade = labelledCell(container, /^(score|grade|marks?)$/i);
-      const score = parseScore(fieldText(grade)) || scoreIn(container);
+      const grade = courseGrade(courseScoreCell(container));
+      const score = grade.score || scoreIn(container);
       // Crowdmark shows the score as a percentage beside its graded status in this row.
-      const percentage = percentageIn(grade) ?? nativePercentage(grade)
+      const percentage = grade.percentage
         ?? (nativeStatus && status === 'graded' && container.matches?.('tr') ? nativePercentage(container) : null);
       const item = {
         id: parsed.id,
@@ -183,6 +211,9 @@
       }
     }
     return Array.from(found.values());
+  }
+  function courseScoreCell(row) {
+    return labelledCell(row, /^(score|grade|marks?)$/i);
   }
   function courseData(parsed, title) {
     return {
@@ -253,8 +284,12 @@
         };
       }).filter(item => item.text);
   }
+  function submissionImage(page) {
+    return first(page, ['img[alt="Page of student work"]', 'img.cm-aspect-img',
+      'img[alt^="Page "][alt$=" of student work"]', 'img']);
+  }
   function pageImage(page) {
-    const image = first(page, ['img[alt="Page of student work"]', 'img.cm-aspect-img', 'img']);
+    const image = submissionImage(page);
     if (!image) return null;
     let url = image.currentSrc || image.src || image.getAttribute?.('src')
       || image.getAttribute?.('data-src') || image.getAttribute?.('data-lazy-src')
@@ -272,8 +307,14 @@
       height: Number(image.naturalHeight || image.height) || null };
   }
   const questionSelector = '.page__question-anchor, [data-question-id], .question-label, [class*="question-title" i]';
-  const pageSelector = '[data-submission-page], .score-view__page, [class*="submission-page" i]';
+  const reviewPage = '.assigned-submit__submission-review .submitted-page--image';
+  const pageSelector = '[data-submission-page], .score-view__page, [class*="submission-page" i], ' + reviewPage;
   const questionKey = question => question.id || question.name;
+  function questionPoints(node) {
+    const value = fieldText(node).match(/^(?:(?:maximum|max|possible)\s*:?\s*)?(\d+(?:\.\d+)?)\s*(?:points?|pts?)?$/i);
+    return value && Number.isFinite(Number(value[1])) ? Number(value[1]) : null;
+  }
+
   function questionData(node) {
     const native = node.matches?.('.page__question-anchor');
     const label = first(node, [native ? '.cm-label' : '.question-label, [class*="question-title" i], h2, h3, h4']);
@@ -281,8 +322,44 @@
     if (!name || name.length > 240) return null;
     const points = fieldText(first(node, [native ? '.cm-points' : '[data-testid="question-score"], .question-score']));
     const earned = /^-?\d+(?:\.\d+)?$/.test(points) ? Number(points) : NaN;
+    const maximum = questionPoints(first(node, ['[data-testid="question-maximum"], .question-maximum, .cm-possible-points']));
     return { id: idFrom(node, ['data-question-id', 'data-id', 'id']), name,
-      score: parseScore(points) || scoreIn(node) || (Number.isFinite(earned) ? { earned, possible: null, raw: points } : null) };
+      score: parseScore(points) || scoreIn(node) || (Number.isFinite(earned)
+        ? { earned, possible: maximum > 0 ? maximum : null, raw: points } : null),
+      _anchor: node };
+  }
+
+  function reviewQuestions(doc, pages = collectPages(doc)) {
+    const found = new Map();
+    const add = (item, page) => {
+      const anchor = item._anchor;
+      if (anchor.matches?.('.question-label') && anchor.parentElement?.closest?.('[data-question-id]')) return;
+      const label = item.name.toLowerCase().replaceAll('%', '%25').replaceAll('|', '%7C').slice(0, 240);
+      const key = item.id && !/^ember\d+$/i.test(item.id) ? 'id:' + item.id : 'label:' + label;
+      const explicit = fieldText(first(anchor, ['[data-testid="question-deduction"], .question-deduction']));
+      const deduction = explicit.match(/^(?:lost\s+|deducted\s*:?\s*|[-−]\s*)?(\d+(?:\.\d+)?)\s*(?:points?|pts?)?(?:\s+(?:deducted|lost))?$/i);
+      const scored = item.score?.possible > 0 && item.score.earned < item.score.possible;
+      const explicitLoss = deduction && Number(deduction[1]);
+      const pointsLost = scored ? item.score.possible - item.score.earned : Number.isFinite(explicitLoss) ? explicitLoss : 0;
+      const previous = found.get(key);
+      if (!previous) found.set(key, { key, name: item.name, anchor, page: page || null, pointsLost });
+      else {
+        previous.page ||= page || null;
+        previous.pointsLost = Math.max(previous.pointsLost, pointsLost);
+      }
+    };
+    for (const node of safeQuery(doc, questionSelector).filter(visible)) {
+      const item = questionData(node);
+      if (item) add(item, null);
+    }
+    for (const page of pages) for (const item of page._questions) add(item, page._page);
+    return [...found.values()];
+  }
+
+  function annotationLayers(page) {
+    return safeQuery(page, 'svg.freeform-annotations, svg.box-annotations').filter(layer => visible(layer)
+      && safeQuery(layer, 'path, rect, circle, ellipse, line, polyline, polygon, text')
+        .some(mark => !mark.closest?.('defs, clipPath, mask, pattern') && visible(mark)));
   }
 
   function collectPages(doc) {
@@ -292,7 +369,7 @@
     return pageNodes.filter(page => !safeQuery(page, pageSelector).some(visible)).flatMap(page => {
       const image = pageImage(page);
       if (!image) return [];
-      const container = page.closest?.('.score-view__page-container') || contextFor(page, 3);
+      const container = page.closest?.('.score-view__page-container, .assigned-submit__question') || contextFor(page, 3);
       const questions = safeQuery(container, questionSelector).filter(visible).map(questionData).filter(Boolean);
       if (!questions.length) {
         const ancestorQuestion = container.closest?.('[data-question-id]');
@@ -308,8 +385,7 @@
       const key = questionKey(primary);
       const pageNumber = (counters.get(key) || 0) + 1;
       counters.set(key, pageNumber);
-      const annotations = safeQuery(page, 'svg.freeform-annotations, svg.box-annotations, [data-annotation-type]')
-        .filter(node => visible(node) && (node.getAttribute('data-annotation-type') || node.children.length));
+      const annotations = [...new Set([...annotationLayers(page), ...safeQuery(page, '[data-annotation-type]').filter(visible)])];
       const comments = feedbackFor(page, questionId, question || 'Feedback', pageNumber);
       return [{
         id: idFrom(page, ['data-page-id', 'data-submission-page-id', 'data-id']) || null,
@@ -368,7 +444,7 @@
         course: null, courses: [], term: null, assessments: [], assessment: null, availability: {}, warnings: ['unsupported-page'] };
     }
     const main = first(doc, ['main', '[role="main"]']) || doc;
-    const links = parsed.type === 'course' ? assessmentLinks(main) : [];
+    const links = parsed.type === 'course' ? withNativeCourseRows(doc, () => assessmentLinks(main)) : [];
     const courses = parsed.type === 'index' ? courseLinks(main) : [];
     const course = parsed.type === 'course' ? courseData(parsed, text(first(main, ['h1', '[role="heading"]'])))
       : parsed.type === 'assessment' ? courseLinks(main)[0] || null : null;
@@ -381,7 +457,7 @@
     const questions = new Map();
     function addQuestion(question, pageNumber) {
       const key = questionKey(question);
-      const current = questions.get(key) || { ...question, pageNumbers: [] };
+      const current = questions.get(key) || { id: question.id, name: question.name, score: question.score, pageNumbers: [] };
       if (!current.score) current.score = question.score;
       if (pageNumber && !current.pageNumbers.includes(pageNumber)) current.pageNumbers.push(pageNumber);
       questions.set(key, current);
@@ -487,5 +563,6 @@
     };
   }
 
-  root.CBFExtract = { extract, collectPages, route, termFrom, parseScore, gradingStatus, observe };
+  root.CBFExtract = { extract, collectPages, route, termFrom, parseScore, gradingStatus, observe,
+    courseScoreCell, withNativeCourseRows, submissionImage, totalScore, reviewQuestions, annotationLayers, rubricRows };
 })(globalThis);

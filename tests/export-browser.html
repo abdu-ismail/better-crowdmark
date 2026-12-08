@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Ungraded submission export fixture</title>
+<link rel="stylesheet" href="../extension/design.css">
+<link rel="stylesheet" href="../extension/content.css">
+<main>
+  <header class="cm-assignment__header"><h1>Practice submission</h1></header>
+  <section class="assigned-submit__submission-review">
+    <div class="assigned-submit__question">
+      <div class="submitted-page submitted-page--image"><img alt="Page 1 of student work"></div>
+      <div class="submitted-page submitted-page--image"><img alt="Page 2 of student work"></div>
+    </div>
+  </section>
+</main>
+<p id="result">Running</p>
+<script src="../extension/common.js"></script>
+<script src="../extension/pdf.js"></script>
+<script src="../extension/zip.js"></script>
+<script src="../extension/extraction.js"></script>
+<script src="../extension/course.js"></script>
+<script src="../extension/assessment-review.js"></script>
+<script>
+window.addEventListener('error', event => {
+  document.querySelector('#result').textContent = 'FAIL: ' + event.message;
+});
+const fixtureURL = 'https://app.crowdmark.com/student/assessments/export-fixture';
+const originalAssessmentURL = CBFCommon.assessmentURL;
+CBFCommon.assessmentURL = input => input === location.href ? fixtureURL : originalAssessmentURL(input);
+CBFCommon.studyRoute = () => ({ type: 'assessment', url: fixtureURL });
+const listeners = [];
+window.chrome = {
+  runtime: { id: 'fixture', getURL: file => 'chrome-extension://fixture/' + file,
+    onMessage: { addListener: callback => listeners.push(callback) },
+    sendMessage: async () => ({ ok: false }) },
+  storage: { local: { get: async () => ({}) }, onChanged: { addListener() {} } }
+};
+window.CBFCachePage = { identity: () => 'fixture', account: async () => 'fixture', sync: async () => null };
+window.CBFStudy = { mount() {}, needsMount: () => false };
+const canvas = document.createElement('canvas');
+canvas.width = canvas.height = 10;
+for (const img of document.querySelectorAll('main img')) img.src = canvas.toDataURL();
+// Use synchronous canvas encoding in the fixture to avoid Chromium's virtual-time idle tasks.
+HTMLCanvasElement.prototype.toBlob = function (callback, format, quality) {
+  const bytes = Uint8Array.from(atob(this.toDataURL(format, quality).split(',')[1]), char => char.charCodeAt(0));
+  callback(new Blob([bytes], { type: format }));
+};
+window.OffscreenCanvas = function (width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.convertToBlob = ({ type, quality }) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  return canvas;
+};
+let savedBlob;
+const createURL = URL.createObjectURL.bind(URL);
+URL.createObjectURL = blob => { savedBlob = blob; return createURL(blob); };
+HTMLAnchorElement.prototype.click = function () {};
+</script>
+<script src="../extension/content.js"></script>
+<script>
+(async () => {
+  const check = (value, message) => { if (!value) throw Error(message); };
+  const ask = (message, sender = { id: 'fixture' }) => new Promise(resolve => {
+    for (const listener of listeners) listener(message, sender, resolve);
+  });
+  try {
+    const result = document.querySelector('#result');
+    await Promise.all([...document.images].map(img => img.decode()));
+    result.dataset.phase = 'decoded';
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const control = document.querySelector('#cbf-pdf-trigger');
+    check(control?.getClientRects().length, 'Download PDF button is missing');
+    const popup = await ask({ type: 'CBF_POPUP_PAGE', url: location.href },
+      { id: 'fixture', url: chrome.runtime.getURL('popup.html') });
+    result.dataset.phase = 'popup';
+    check(popup.actions.includes('pdf') && !popup.graded, 'PDF shortcut is missing from the popup');
+    const request = { target: fixtureURL, student: 'fixture', mode: 'pdf' };
+    const probe = await ask({ type: 'CBF_COURSE_PROBE', ...request });
+    check(probe.ready, 'Background probe did not detect an ungraded submission');
+    check(document.title === 'BetterCrowdmark · Exporting PDFs', 'Background tab was not labeled');
+    const exported = await ask({ type: 'CBF_COURSE_READ', ...request, feedback: true });
+    check(atob(exported.data).includes('/Count 2'), 'Background export did not include both clean pages');
+    await ask({ type: 'CBF_COURSE_UNLABEL' });
+    check(document.title === 'Ungraded submission export fixture', 'Background label did not clear');
+    control.click();
+    for (let attempt = 0; !savedBlob && attempt < 40; attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+    check(savedBlob, 'Single export did not create a PDF');
+    const pdf = await savedBlob.text();
+    check(pdf.startsWith('%PDF-') && pdf.includes('/Count 2'), 'Single export did not include both pages');
+    document.querySelector('#result').textContent = 'PASS';
+  } catch (error) {
+    document.querySelector('#result').textContent = 'FAIL: ' + error.message;
+  }
+})();
+</script>
+</html>

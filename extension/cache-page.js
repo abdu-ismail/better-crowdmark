@@ -43,11 +43,14 @@
 
   let documentAccount = null;
   let accountChanged = false;
-  function identity(doc = root.document) {
+  function visibleIdentity(doc) {
     const avatars = visibleAvatars(doc);
-    const current = avatars.size
+    return avatars.size
       ? (avatars.size === 1 ? 'avatar:' + [...avatars][0] : null)
       : visibleEmail(doc);
+  }
+  function identity(doc = root.document) {
+    const current = visibleIdentity(doc);
     if (current && documentAccount && current !== documentAccount) accountChanged = true;
     if (current && !documentAccount) documentAccount = current;
     // Account changes can arrive before the assessment DOM is replaced. Require a fresh document.
@@ -193,5 +196,5 @@
     return sending;
   }
 
-  root.CBFCachePage = { sync, identity, account };
+  root.CBFCachePage = { sync, identity, account, visitAt: () => visit().visitAt };
 })(globalThis);

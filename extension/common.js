@@ -1,5 +1,17 @@
 (function(root){
-  const defaults={panel:true,sideCards:true,annotationWidth:32,fontSize:14,pdf:true,checklists:true,bookmarks:true,bulk:true};
+  const defaults={panel:true,sideCards:true,annotationWidth:32,fontSize:14,pdf:true,checklists:true,bookmarks:true,bulk:true,
+    courseGrades:true,courseColors:false,courseSort:true,courseFilter:true,courseSearch:true,courseSelect:true,
+    courseSelectAll:true,courseSelectedDownload:true,courseExport:true,courseStats:true,courseManualMarks:true};
+  const courseParallelism = { marks: 3, pdf: 2 };
+  async function runCourseBatch(items, mode, shouldContinue, task) {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(items.length, courseParallelism[mode]) }, async (_, lane) => {
+      while (next < items.length && shouldContinue()) {
+        const index = next++;
+        await task(items[index], index, lane);
+      }
+    }));
+  }
   function assessmentURL(input,base='https://app.crowdmark.com'){
     try{const u=new URL(input,base);if(u.origin!=='https://app.crowdmark.com'||!/^\/student\/assessments\/[^/]+\/?$/.test(u.pathname))return null;return u.origin+u.pathname.replace(/\/$/,'');}catch{return null;}
   }
@@ -47,8 +59,24 @@
       }
     }
   }
+  async function withTimeout(promise, ms, message, signal) {
+    let timer, abort;
+    try {
+      return await Promise.race([promise, new Promise((_, reject) => {
+        if (signal?.aborted) { reject(signal.reason); return; }
+        timer = setTimeout(() => reject(Error(message)), ms);
+        if (signal) {
+          abort = () => reject(signal.reason);
+          signal.addEventListener('abort', abort, { once: true });
+        }
+      })]);
+    } finally {
+      clearTimeout(timer);
+      if (abort) signal.removeEventListener('abort', abort);
+    }
+  }
   function safeName(s){return String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').trim().slice(0,100)||'assignment';}
   function uniqueNames(items){const seen=new Set();return items.map(item=>{const base=safeName(item.name);let name=base,i=2;while(seen.has(name.toLowerCase()))name=base+' ('+i+++')';seen.add(name.toLowerCase());return {...item,name};});}
   function commentKey(url,p,c,index){const value=JSON.stringify([url,p.question,p.number,c.text,index]);let hash=2166136261;for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return url+'|'+(hash>>>0).toString(16);}
-  root.CBFCommon={defaults,assessmentURL,courseURL,studyRoute,bulkTarget,assetURL,rasterMime,retryTabEdit,safeName,uniqueNames,commentKey};
+  root.CBFCommon={defaults,courseParallelism,runCourseBatch,assessmentURL,courseURL,studyRoute,bulkTarget,assetURL,rasterMime,retryTabEdit,withTimeout,safeName,uniqueNames,commentKey};
 })(globalThis);

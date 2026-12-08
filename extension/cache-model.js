@@ -6,7 +6,7 @@
   const MAX_RECORDS = 600;
   const MAX_HISTORY = 8;
   const MAX_TERMS = 100;
-  const statuses = new Set(['graded', 'pending', 'submitted', 'not-submitted', 'upcoming']);
+  const statuses = new Set(['graded', 'pending', 'submitted', 'not-submitted', 'missing', 'upcoming']);
   const id = value => typeof value === 'string' && /^[\w.%~:-]{1,160}$/.test(value) ? value : null;
   const label = value => typeof value === 'string' ? value.trim().slice(0, 180) || null : null;
   const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value)
@@ -131,7 +131,7 @@
     const metadata = { ...existing?.metadata, ...Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== null)) };
     if (!record.detail && existing?.detail && existing.metadata.status === 'graded' && incoming.status !== 'graded') {
       metadata.status = 'graded';
-    } else if (['pending', 'upcoming', 'not-submitted'].includes(incoming.status) && incoming.percentage == null) {
+    } else if (['pending', 'upcoming', 'not-submitted', 'missing'].includes(incoming.status) && incoming.percentage == null) {
       metadata.percentage = null;
       metadata.weighting = null;
     }

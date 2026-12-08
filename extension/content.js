@@ -26,8 +26,9 @@
   let settings={...CBFCommon.defaults}, sideOn=true, busy=false, signature='', currentURL='', cached=[], corrections={}, bookmarks={};
   const assessment=()=>CBFCommon.assessmentURL(location.href);
   const keyFor=(p,c,i)=>CBFCommon.commentKey(assessment()||location.href,p,c,i);
-  function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();}
+  function updateSettings(){sideOn=settings.sideCards;document.documentElement.style.setProperty('--cbf-side-width',settings.annotationWidth+'%');document.documentElement.style.setProperty('--cbf-font-size',settings.fontSize+'px');signature='';refresh();if (!settings.courseManualMarks) gradeJob?.controller.abort();}
   let savedIdentity, savedURL, savedRequest = 0;
+  let questionBookmarks = {};
   const localMessage = message => chrome.runtime.sendMessage(message).catch(() => null);
 
   async function savedAction(action, fields = {}) {
@@ -42,12 +43,13 @@
     const request = ++savedRequest;
     if (savedIdentity !== identity || savedURL !== url) {
       savedIdentity = identity; savedURL = url;
-      corrections = {}; bookmarks = {}; signature = '';
+      corrections = {}; bookmarks = {}; questionBookmarks = {}; signature = '';
     }
     const state = await savedAction('read');
     if (request !== savedRequest || identity !== CBFCachePage.identity() || url !== assessment()) return;
     corrections = state?.corrections || {};
     bookmarks = state?.bookmarks || {};
+    questionBookmarks = state?.questionBookmarks || {};
     signature = '';
     refresh();
   }
@@ -55,6 +57,26 @@
   const courseLists = new WeakMap();
   let bookmarkCourse, courseIdentity, courseBookmarkRequest = 0;
   let pinned = new Set();
+  let courseCache = new Map(), courseCacheScope, courseCacheRequest = 0;
+  let courseSnapshot;
+  let gradeJob, bulkController;
+  const courseNodes = new WeakMap();
+  let courseNodeId = 0;
+  const courseScope = () => JSON.stringify([CBFCommon.courseURL(location.href), CBFCachePage.identity()]);
+  const courseGroups = () => $$('main table > tbody, [role="main"] table > tbody');
+  const courseTools = CBFCourse.create({ sortRows: sortCourseBookmarks, openBulk, saveBlob, syncGrades });
+
+  function courseViewKey() {
+    if (!CBFCommon.courseURL(location.href)) return '';
+    return CBFExtract.withNativeCourseRows(document, () => courseGroups().flatMap(group =>
+      [...group.children].flatMap(row => {
+        const link = courseAssignmentLink(row);
+        return link ? [group, link, CBFExtract.courseScoreCell(row) || row].map(node => {
+          if (!courseNodes.has(node)) courseNodes.set(node, ++courseNodeId);
+          return courseNodes.get(node);
+        }) : [];
+      })).join(','));
+  }
 
   function courseAssignmentLink(row) {
     if (row.tagName !== 'TR') return null;
@@ -64,9 +86,13 @@
   }
 
   function sortCourseBookmarks() {
+    return CBFExtract.withNativeCourseRows(document, reorderCourseRows);
+  }
+
+  function reorderCourseRows() {
     if (!CBFCommon.courseURL(location.href)) return;
     const bookmarks = settings.bookmarks ? pinned : new Set();
-    for (const group of $$('main table > tbody, [role="main"] table > tbody')) {
+    for (const group of courseGroups()) {
       const current = [...group.children];
       const present = new Set(current);
       const previous = courseLists.get(group);
@@ -84,7 +110,12 @@
         }
       }
       const rendered = [], saved = [], others = [];
-      const flush = () => { rendered.push(...saved, ...others); saved.length = 0; others.length = 0; };
+      const compare = (a, b) => courseTools.itemOrder(a.url, b.url);
+      const flush = () => {
+        rendered.push(...saved.sort(compare).map(item => item.row), ...others.sort(compare).map(item => item.row));
+        saved.length = 0;
+        others.length = 0;
+      };
       for (const row of order) {
         const link = courseAssignmentLink(row);
         const selected = link && bookmarks.has(CBFCommon.assessmentURL(link.href));
@@ -99,7 +130,7 @@
           mark.setAttribute('aria-label', 'Bookmarked');
           link.prepend(mark);
         }
-        (selected ? saved : others).push(row);
+        (selected ? saved : others).push({ row, url: CBFCommon.assessmentURL(link.href) });
       }
       flush();
       for (const [index, row] of rendered.entries()) {
@@ -107,6 +138,104 @@
       }
       courseLists.set(group, { order, rendered });
     }
+  }
+
+  function refreshCourse() {
+    const url = CBFCommon.courseURL(location.href);
+    const rows = url ? CBFExtract.withNativeCourseRows(document, () => courseGroups().flatMap(group =>
+      Array.from(group.children).flatMap(row => {
+        const link = courseAssignmentLink(row);
+        return link ? [{ row, link, url: CBFCommon.assessmentURL(link.href) }] : [];
+      }))) : [];
+    const snapshot = courseSnapshot?.url === url ? courseSnapshot : null;
+    const scope = courseScope();
+    CBFExtract.withNativeCourseRows(document, () =>
+      courseTools.update(snapshot, rows, settings, courseCacheScope === scope ? courseCache : new Map(), scope));
+    document.documentElement.toggleAttribute('data-cbf-course-filter', rows.length > 0);
+    sortCourseBookmarks();
+  }
+
+  async function loadCourseCache() {
+    const url = CBFCommon.courseURL(location.href), scope = courseScope();
+    if (courseCacheScope !== scope) courseCache = new Map();
+    courseCacheScope = scope;
+    const request = ++courseCacheRequest;
+    if (!url || !CBFCachePage.identity()) return;
+    const result = await localMessage({ type: 'CBF_CACHE_STUDY', action: 'read', url });
+    if (request !== courseCacheRequest || scope !== courseScope()) return;
+    courseCache = new Map((result?.ok ? result.overview || [] : [])
+      .filter(item => item.kind === 'assessment' && item.weighting).map(item => [item.id, item]));
+    refreshCourse();
+  }
+
+  async function readCourseAssessment(course, target, mode, lane, signal, feedback = false) {
+    if (course !== CBFCommon.courseURL(location.href)) throw Error('The course page changed.');
+    signal.throwIfAborted();
+    const token = crypto.randomUUID();
+    let result;
+    try {
+      result = await CBFCommon.withTimeout(localMessage({ type: 'CBF_COURSE_ONCE', course, target, mode, lane, token, feedback }),
+        mode === 'marks' ? 35000 : 110000, 'The background assessment did not respond.', signal);
+      if (result?.error) throw Error(result.error);
+      return result;
+    } finally {
+      if (!result) localMessage({ type: 'CBF_COURSE_CANCEL', course, lane, token });
+    }
+  }
+
+  function releaseCourseWorker(course) {
+    return CBFCommon.withTimeout(localMessage({ type: 'CBF_COURSE_RELEASE', course }),
+      12000, 'The temporary assessment tab did not close.').catch(error => ({ error: error.message }));
+  }
+
+  function syncGrades() {
+    if (!settings.courseManualMarks || gradeJob) return;
+    if (bulkController) { courseTools.setMarkProgress('Finish the PDF export before syncing detailed grades.'); return; }
+    const scope = courseScope();
+    const course = courseSnapshot?.url;
+    if (!course || course !== CBFCommon.courseURL(location.href) || !CBFCachePage.identity()) {
+      courseTools.setMarkProgress('Open a signed-in course to sync grades.');
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const job = gradeJob = { controller, course, startedAt: Date.now() };
+    courseTools.setMarkProgress('Checking saved grades…', true);
+    job.promise = (async () => {
+      await loadCourseCache();
+      if (signal.aborted || scope !== courseScope()) return;
+      const queue = courseSnapshot.assessments.filter(item =>
+        item.status === 'graded' && CBFCourse.grade(item, courseCache.get(item.id)).maximum == null);
+      if (!queue.length) { courseTools.setMarkProgress('Detailed grades are up to date.', true); return; }
+      let loaded = 0;
+      let misses = 0;
+      const progress = () => {
+        if (scope === courseScope() && !signal.aborted) {
+          courseTools.setMarkProgress(`Syncing detailed grades · ${loaded + misses} of ${queue.length} checked`, true);
+        }
+      };
+      progress();
+      await CBFCommon.runCourseBatch(queue, 'marks', () => !signal.aborted && scope === courseScope(), async (item, _, lane) => {
+        try {
+          const result = await readCourseAssessment(course, item.url, 'marks', lane, signal);
+          if (!result?.ok) throw Error('Could not save detailed marks.');
+          loaded++;
+        } catch {
+          if (!signal.aborted) misses++;
+        }
+        progress();
+      });
+      if (scope === courseScope() && !signal.aborted) {
+        if (loaded) await loadCourseCache();
+        courseTools.setMarkProgress(`${loaded} detailed grades synced${misses ? ` · ${misses} unavailable` : ''}.`, true);
+      }
+    })().catch(() => {
+      if (scope === courseScope()) courseTools.setMarkProgress('Could not sync detailed grades.', true);
+    }).finally(async () => {
+      await releaseCourseWorker(course);
+      if (gradeJob === job) gradeJob = null;
+      courseTools.setMarkProgress(signal.aborted || scope !== courseScope() ? '' : undefined);
+    });
   }
 
   async function loadCourseBookmarks() {
@@ -124,7 +253,10 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) loadCourseBookmarks();
+    if (!document.hidden) {
+      loadCourseBookmarks();
+      loadCourseCache();
+    }
   });
 
   chrome.storage.local.get('settings').then(({ settings: stored }) => {
@@ -142,10 +274,18 @@
       loadCourseBookmarks();
     }
   });
-  const extractedPages=()=>assessment() ? CBFExtract.collectPages(document,location.href) : [];
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== 'CBF_STUDY_CLOSE') return;
+    if (!CBFCommon.courseURL(location.href)) return;
+    gradeJob?.controller.abort();
+    courseCache.clear();
+    refreshCourse();
+    loadCourseCache();
+  });
+  const extractedPages=()=>assessment() ? CBFExtract.collectPages(document) : [];
   const pages=()=>extractedPages().map(item=>item._page);
-  function collect(){
-    return extractedPages().map(item=>({
+  function collect(source = extractedPages()){
+    return source.map(item=>({
       page:item._page,container:item._container,question:item.question,
       questionId:item.questionId,number:item.pageNumber,
       comments:item.feedback.map(comment=>({
@@ -219,15 +359,7 @@
     }
   });
 
-  const copy = button('Copy all', async () => {
-    try {
-      await navigator.clipboard.writeText(collect().flatMap(p =>
-        p.comments.map(c => p.question + ' · Page ' + p.number + '\n' + c.text)).join('\n\n'));
-      notify('Feedback copied.', 'success');
-    } catch {
-      notify('Could not copy feedback. Try again or select the text to copy it manually.', 'error');
-    }
-  });
+  const copy = button('Copy all', () => assessmentReview.copyFeedback());
   const close = button('Close', () => setPanel(false, true));
   close.setAttribute('aria-label', 'Close assessment feedback');
   for (const control of [toggle, copy, close]) control.className = 'cbf-button';
@@ -242,7 +374,14 @@
   assessmentTools.setAttribute('aria-label', 'BetterCrowdmark');
   const toolLabel = el('span', 'BetterCrowdmark', 'cbf-assessment-tools-label');
   toolLabel.setAttribute('aria-hidden', 'true');
-  assessmentTools.append(toolLabel, launcher);
+  const assessmentReview = CBFAssessmentReview.create({ make: el, button, toolbarButton, notify, saveBlob,
+    saveQuestion: async (question, checked) => {
+      const result = await savedAction('question-bookmark', { question, checked });
+      if (result?.ok) await loadSaved();
+      return !!result?.ok;
+    }
+  });
+  assessmentTools.append(toolLabel, launcher, assessmentReview.controls);
   document.body.append(panel, notice);
 
   const sidebarSettings = el('details');
@@ -354,15 +493,23 @@
 
   function refresh() {
     const nativeToolbar = assessment() && $('.score-view__actions');
-    if (nativeToolbar && assessmentTools.nextElementSibling !== nativeToolbar) {
-      nativeToolbar.before(assessmentTools);
-    } else if (!nativeToolbar) {
-      assessmentTools.remove();
-    }
-    installExport(nativeToolbar);
+    const rawPages = extractedPages();
+    const data = collect(rawPages);
+    const hasSubmission = data.some(page => imageSource(CBFExtract.submissionImage(page.page)));
+    const submissionReview = hasSubmission && $('.assigned-submit__submission-review');
+    const toolbarAnchor = nativeToolbar?.closest?.('.header-section__total-score') || nativeToolbar;
+    if (toolbarAnchor) {
+      if (toolbarAnchor.nextElementSibling !== assessmentTools) toolbarAnchor.after(assessmentTools);
+    } else if (settings.pdf && submissionReview) {
+      if (assessmentTools.nextElementSibling !== submissionReview) submissionReview.before(assessmentTools);
+    } else assessmentTools.remove();
+    assessmentTools.classList.toggle('cbf-submission-tools', !!submissionReview && !nativeToolbar);
+    const hasAnnotations = !!nativeToolbar && data.some(page =>
+      page.comments.length || CBFExtract.annotationLayers(page.page).length);
+    installExport(hasSubmission, hasAnnotations, !!nativeToolbar);
     installBookmark(nativeToolbar);
     installBulk();
-    sortCourseBookmarks();
+    refreshCourse();
     installSidebarSettings();
     if (location.href !== currentURL) {
       currentURL = location.href;
@@ -372,15 +519,27 @@
       setPanel(false);
       notify('');
     }
-    const data = collect();
     if (data.some(p => p.comments.length)) cached = data;
     const count = data.reduce((total, p) => total + p.comments.length, 0);
-    launcher.hidden = !data.length || !settings.panel;
-    assessmentTools.hidden = launcher.hidden && !assessmentTools.querySelector('#cbf-pdf, #cbf-bookmark');
+    const url = assessment();
+    const identity = CBFCachePage.identity();
+    const questions = nativeToolbar ? CBFExtract.reviewQuestions(document, rawPages) : [];
+    const report = nativeToolbar ? CBFAssessmentReview.feedbackReport(data, CBFExtract.rubricRows(document)) : '';
+    const saved = settings.bookmarks && identity && savedIdentity === identity && savedURL === url ? questionBookmarks : {};
+    assessmentReview.update({
+      scope: JSON.stringify([url, identity]),
+      questions,
+      bookmarks: new Set(questions.filter(question => saved[url + '|' + question.key]).map(question => question.key)),
+      canSave: !!identity && settings.bookmarks,
+      report,
+      fileName: CBFCommon.safeName(url?.split('/').at(-1) || 'assessment')
+    });
+    launcher.hidden = !nativeToolbar || !count || !settings.panel;
+    assessmentTools.hidden = launcher.hidden && assessmentReview.controls.hidden && !assessmentTools.querySelector('#cbf-pdf, #cbf-bookmark');
     if (launcher.hidden || !nativeToolbar) setPanel(false);
     const title = 'Feedback (' + count + ')';
     if (feedbackLabel.data !== title) feedbackLabel.data = title;
-    copy.disabled = !count;
+    copy.hidden = !report || typeof navigator.clipboard?.writeText !== 'function';
     toggle.disabled = !count;
     applyMode();
     const done = data.reduce((n, p) => n + p.comments.filter((c, i) => corrections[keyFor(p, c, i)]).length, 0);
@@ -418,14 +577,29 @@
     }
   }
 
-  async function imageFrom(src){const im=new Image();im.src=src;await im.decode();return im;}
-  async function sourceImage(page){
-    const src=$('img[alt="Page of student work"],img.cm-aspect-img',page);
+  const yieldToPage = () => globalThis.scheduler?.yield?.() || new Promise(resolve => setTimeout(resolve, 0));
+  const imageTimeout = promise => CBFCommon.withTimeout(promise, 18000, 'Submission image timed out.');
+  async function imageFrom(src){const im=new Image();im.src=src;await imageTimeout(im.decode());return im;}
+  async function imageBytes(bytes, mime, background) {
+    const blob = new Blob([bytes], { type: mime });
+    if (background && typeof createImageBitmap === 'function') return imageTimeout(createImageBitmap(blob));
+    const url = URL.createObjectURL(blob);
+    try { return await imageFrom(url); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  function imageSource(img) {
+    return img?.currentSrc || img?.getAttribute('src') || img?.dataset.src
+      || img?.dataset.lazySrc || img?.dataset.originalSrc;
+  }
+  async function sourceImage(page, background){
+    const src=CBFExtract.submissionImage(page);
     if(!src)throw Error('Submission image missing');
     src.loading='eager';
     // Let the browser resolve srcset/lazy-loaded images and decode the actual page.
-    await Promise.race([src.decode().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
-    const url=src.currentSrc||src.src;
+    if (!background || !imageSource(src)) {
+      await CBFCommon.withTimeout(src.decode(), 3500, 'Waiting for the page preview.').catch(() => {});
+    }
+    const url = imageSource(src);
     if(!url)throw Error('Submission image has no source');
     // Local, same-origin or CORS-enabled images can be exported directly.
     if(src.naturalWidth>1&&src.naturalHeight>1){
@@ -433,24 +607,27 @@
     }
     if(/^data:image\/(jpeg|png|webp|gif);/i.test(url)||url.startsWith('blob:https://app.crowdmark.com/'))return imageFrom(url);
     let parsed;
-    try{parsed=new URL(url,location.href);}catch{throw Error('Invalid submission image source');}
+    try{parsed=new URL(url,page.ownerDocument.URL);}catch{throw Error('Invalid submission image source');}
     if(parsed.origin===location.origin){
-      const response=await fetch(parsed.href,{credentials:'same-origin',redirect:'error'});
+      const response=await fetch(parsed.href,{credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000)});
       if(!response.ok)throw Error('Page image unavailable ('+response.status+')');
       const bytes=new Uint8Array(await response.arrayBuffer());
       const mime=CBFCommon.rasterMime(bytes);
       if(!mime||bytes.length>25e6)throw Error('Invalid page image response');
-      const local=URL.createObjectURL(new Blob([bytes],{type:mime}));
-      try{return await imageFrom(local);}finally{URL.revokeObjectURL(local);}
+      return imageBytes(bytes, mime, background);
     }
     if(!CBFCommon.assetURL(parsed.href))throw Error('Unsupported page image host: '+parsed.hostname);
-    const result=await chrome.runtime.sendMessage({type:'CBF_IMAGE',url:parsed.href});
+    const result=await imageTimeout(chrome.runtime.sendMessage({type:'CBF_IMAGE',url:parsed.href}));
     if(!result?.data)throw Error(result?.error||'Page image download failed');
+    if (background && typeof createImageBitmap === 'function') {
+      const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,([\s\S]+)$/.exec(result.data);
+      if (!match) throw Error('Invalid page image response');
+      return imageBytes(await decodeBase64(match[2]), match[1], background);
+    }
     return imageFrom(result.data);
   }
   async function drawMarks(ctx,page,w,h){
-    for(const svg of $$('svg.freeform-annotations,svg.box-annotations',page)){
-      if(!svg.children.length)continue;
+    for(const svg of CBFExtract.annotationLayers(page)){
       const clone=svg.cloneNode(true);
       clone.setAttribute('xmlns','http://www.w3.org/2000/svg');clone.setAttribute('width',w);clone.setAttribute('height',h);
       const a=$$('*',svg),b=$$('*',clone);
@@ -465,11 +642,20 @@
       for(const char of word){if(ctx.measureText(line+char).width>max&&line){lines.push(line);line='';}line+=char;}line+=' ';}
     if(line.trim())lines.push(line.trim());return lines;
   }
-  async function renderPage(p,feedback){
-    const image=await sourceImage(p.page),w=image.naturalWidth,h=image.naturalHeight;
+  function exportCanvas(width, height, background) {
+    if (background && typeof OffscreenCanvas === 'function') return new OffscreenCanvas(width, height);
+    const canvas = el('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+  async function renderPage(p,feedback,background){
+    const image=await sourceImage(p.page,background);
+    const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
     if(w<2||h<2)throw Error('Submission image has not loaded yet; retry the export');
-    const canvas=el('canvas');canvas.width=w;canvas.height=h;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0);
+    const canvas=exportCanvas(w,h,background);
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+    try { ctx.drawImage(image,0,0); } finally { image.close?.(); }
     if(!feedback)return canvas;
     await drawMarks(ctx,p.page,w,h);
     if(!p.comments.length)return canvas;
@@ -477,7 +663,7 @@
     ctx.font=font+'px Arial';
     const cards=p.comments.map((c,i)=>({c,lines:wrap(ctx,(i+1)+'. '+c.text,w-pad*4)}));
     const extra=pad*3+font*2+cards.reduce((n,c)=>n+c.lines.length*lineH+pad*2,0);
-    const out=el('canvas');out.width=w;out.height=Math.ceil(h+extra);
+    const out=exportCanvas(w,Math.ceil(h+extra),background);
     const g=out.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,out.height);
     g.fillStyle='#253342';g.font='bold '+font*1.25+'px Arial';g.fillText('Feedback · '+p.question+' · Page '+p.number,pad,pad+font);
     let y=pad*2+font*2;
@@ -489,26 +675,39 @@
       const x=Math.max(font,Math.min(w-font,c.x*w/100)),cy=Math.max(font,Math.min(h-font,c.y*h/100));
       ctx.beginPath();ctx.arc(x,cy,font*.75,0,Math.PI*2);ctx.fillStyle='#a22525';ctx.fill();ctx.fillStyle='#fff';ctx.font='bold '+font*.8+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,x,cy);
     });
-    g.drawImage(canvas,0,extra);return out;
+    g.drawImage(canvas,0,extra);canvas.width=canvas.height=0;return out;
   }
-  async function createPDF(feedback,onProgress=()=>{},bulk=false){
+  async function createPDF(feedback, onProgress = () => {}, bulk = false) {
+    const url = assessment();
     const data=collect();if(!data.length)throw Error('No submission pages found.');
-    if(feedback&&data.every(p=>!p.comments.length)&&cached.some(p=>p.comments.length))throw Error('Enable Crowdmark feedback before exporting annotations.');
+    if(!bulk&&feedback&&data.every(p=>!p.comments.length)&&cached.some(p=>p.comments.length))throw Error('Enable Crowdmark feedback before exporting annotations.');
+    const assertCurrent = () => { if (assessment() !== url) throw Error('The assignment changed or the export stopped.'); };
     const pdfPages=[];
+    let jpegBytes = 0;
     for(let i=0;i<data.length;i++){
+      assertCurrent();
       onProgress(i+1,data.length);
-      if(bulk){
-        data[i].page.scrollIntoView({block:'center',behavior:'instant'});
-        await new Promise(r=>setTimeout(r,350));
-      }
-      const c=await renderPage(data[i],feedback);
-      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.97));
-      if(!blob)throw Error('Page image encoding failed');pdfPages.push({width:c.width,height:c.height,jpeg:new Uint8Array(await blob.arrayBuffer())});
-    }return CBFPDF.buildPDF(pdfPages);
+      const c=await renderPage(data[i],feedback,bulk);
+      const width = c.width, height = c.height;
+      let blob;
+      try {
+        const encoding = typeof c.convertToBlob === 'function' ? c.convertToBlob({ type: 'image/jpeg', quality: .97 })
+          : new Promise(resolve => c.toBlob(resolve, 'image/jpeg', .97));
+        blob = await CBFCommon.withTimeout(encoding,
+          15000, 'Page image encoding timed out.');
+      } finally { c.width = c.height = 0; }
+      if (!blob) throw Error('Page image encoding failed');
+      assertCurrent();
+      jpegBytes += blob.size;
+      if (bulk && jpegBytes > 20e6) throw Error('PDF exceeds the bulk export size limit');
+      pdfPages.push({ width, height, jpeg: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    assertCurrent();
+    return CBFPDF.buildPDF(pdfPages);
   }
   function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
   async function download(feedback, trigger) {
-    if (busy || bulkRendering) return;
+    if (busy || bulkController) return;
     busy = true;
     trigger.setAttribute('aria-disabled', 'true');
     const name = location.pathname.split('/').filter(Boolean).at(-1) || 'assignment';
@@ -524,45 +723,79 @@
     }
   }
 
-  let bulkRendering = false;
-  async function bulkRender(message) {
-    if (assessment() !== message.url || !$('.score-view__actions button:has(.feather-printer)') || !pages().length) {
-      return { pending: true };
+  let workerBanner, workerTitleObserver, workerLabelTarget, originalWorkerTitle, workerTabTitle;
+  function clearWorkerLabel() {
+    workerTitleObserver?.disconnect();
+    workerBanner?.remove();
+    if (document.title === workerTabTitle) document.title = originalWorkerTitle;
+    workerTitleObserver = workerBanner = workerLabelTarget = workerTabTitle = undefined;
+  }
+  function labelWorker(message) {
+    if (workerLabelTarget !== message.target) {
+      clearWorkerLabel();
+      originalWorkerTitle = document.title;
+      workerLabelTarget = message.target;
     }
-    if (busy || bulkRendering) return { error: 'An export is already running in this tab.' };
-    bulkRendering = true;
-    try {
-      if (message.student && await CBFCachePage.account() !== message.student) {
-        throw Error('The Crowdmark account changed during export.');
-      }
-      let pdf;
-      try { pdf = await createPDF(!!message.feedback, () => {}, true); }
-      catch (error) {
-        if (document.hidden && /image|decode|load/i.test(error.message)) return { pending: true };
-        throw error;
-      }
-      if (assessment() !== message.url || (message.student && await CBFCachePage.account() !== message.student)) {
-        throw Error('The Crowdmark page or account changed during export.');
-      }
-      if (pdf.size > 20e6) throw Error('PDF exceeds the bulk export size limit');
-      const data = new Uint8Array(await pdf.arrayBuffer());
-      let raw = '';
-      for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384));
-      return { data: btoa(raw) };
-    } finally { bulkRendering = false; }
+    const label = workerTabTitle = message.mode === 'marks' ? 'BetterCrowdmark · Syncing grades' : 'BetterCrowdmark · Exporting PDFs';
+    const setTitle = () => {
+      if (assessment() !== message.target) clearWorkerLabel();
+      else if (document.title !== label) document.title = label;
+    };
+    setTitle();
+    if (!workerTitleObserver && document.head) {
+      workerTitleObserver = new MutationObserver(setTitle);
+      workerTitleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+    }
+    if (!workerBanner) {
+      workerBanner = el('div', '', 'cbf-worker-label cbf-ui');
+      document.body.prepend(workerBanner);
+    }
+    const text = label + ' — this temporary tab works on its own.';
+    if (workerBanner.textContent !== text) workerBanner.textContent = text;
+  }
+
+  async function readWorkerAssessment(message) {
+    const student = await CBFCachePage.account();
+    if (assessment() !== message.target || !student) return { pending: true };
+    if (student !== message.student) throw Error('The Crowdmark account changed.');
+    labelWorker(message);
+    if (message.type === 'CBF_COURSE_PROBE') {
+      if (message.mode === 'marks') return { ready: !!CBFExtract.totalScore(document) };
+      const images = pages().map(CBFExtract.submissionImage).filter(Boolean);
+      for (const image of images) if (image.loading !== 'eager') image.loading = 'eager';
+      return { ready: images.length > 0 && images.every(imageSource) };
+    }
+    if (message.mode === 'marks') {
+      const { assessment: item } = CBFExtract.extract(document, location.href);
+      if (!item?.score) return { pending: true };
+      return { marks: { score: item.score, percentage: item.percentage, status: 'graded',
+        questions: item.questions.slice(0, 60).map(({ id, name, score }) => ({ id, name, score })) } };
+    }
+    const pdf = await createPDF(!!message.feedback && !!$('.score-view__actions'), () => {}, true);
+    if (assessment() !== message.target || await CBFCachePage.account() !== message.student) throw Error('The assessment or account changed.');
+    if (pdf.size > 20e6) throw Error('PDF exceeds the bulk export size limit');
+    const data = new Uint8Array(await pdf.arrayBuffer());
+    if (typeof data.toBase64 === 'function') return { data: data.toBase64() };
+    let raw = '';
+    for (let i = 0; i < data.length; i += 16384) raw += String.fromCharCode(...data.subarray(i, i + 16384));
+    return { data: btoa(raw) };
   }
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || sender.tab) return;
-    if (message?.type === 'CBF_BULK_CHECK') {
+    if (message?.type === 'CBF_COURSE_UNLABEL') { clearWorkerLabel(); respond({ ok: true }); return; }
+    if (message?.type === 'CBF_COURSE_TARGET') {
       const matches = () => CBFCommon.courseURL(location.href) === message.course
-        && courseLinks().some(item => item.url === message.url);
+        && courseLinks().some(item => item.url === message.target)
+        && (message.mode !== 'marks' || (gradeJob?.course === message.course && !gradeJob.controller.signal.aborted));
       if (!matches()) { respond({ ok: false }); return; }
-      CBFCachePage.account().then(student => respond({ ok: matches(), student }), () => respond({ ok: false }));
+      CBFCachePage.account().then(student => respond({ ok: matches() && !!student, student, visitAt: CBFCachePage.visitAt(),
+        startedAt: message.mode === 'marks' ? gradeJob?.startedAt : null }),
+        () => respond({ ok: false }));
       return true;
     }
-    if (message?.type !== 'CBF_BULK_RENDER') return;
-    bulkRender(message).then(respond, error => respond({ error: error.message }));
+    if (!['CBF_COURSE_PROBE', 'CBF_COURSE_READ'].includes(message?.type)) return;
+    readWorkerAssessment(message).then(respond, error => respond({ error: error.message }));
     return true;
   });
   function updateBookmark() {
@@ -602,6 +835,10 @@
   }
 
   function courseLinks() {
+    return CBFExtract.withNativeCourseRows(document, collectCourseLinks);
+  }
+
+  function collectCourseLinks() {
     const seen = new Map();
     for (const anchor of $$('a[href]')) {
       if (anchor.closest('#cbf-study, [hidden], [aria-hidden="true"]') || !anchor.getClientRects().length
@@ -622,25 +859,39 @@
     }
     const heading = $('main h1, [role=main] h1');
     if (!heading || old) return;
-    const control = toolbarButton('Bulk download PDFs', openBulk,
+    const control = toolbarButton('Bulk download PDFs', () => openBulk(),
       'M3 7h7l2 2h9v10H3z M6 4h12');
     control.id = 'cbf-bulk';
     control.setAttribute('aria-haspopup', 'dialog');
     heading.after(control);
   }
 
-  function openBulk() {
+  async function decodeBase64(base64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(base64);
+    const raw = atob(base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let offset = 0; offset < raw.length; offset += 1e6) {
+      const end = Math.min(raw.length, offset + 1e6);
+      for (let i = offset; i < end; i++) bytes[i] = raw.charCodeAt(i);
+      if (end < raw.length) await yieldToPage();
+    }
+    return bytes;
+  }
+
+  function openBulk(selection, trigger) {
     if ($('#cbf-bulk-dialog')) return;
     const courseURL = location.href;
+    const course = CBFCommon.courseURL(courseURL);
+    const batchScope = courseScope();
     const dialog = el('dialog', '', 'cbf-ui');
     dialog.id = 'cbf-bulk-dialog';
     dialog.setAttribute('aria-labelledby', 'cbf-bulk-heading');
     const heading = el('h2', 'Download course assignments');
     heading.id = 'cbf-bulk-heading';
-    const intro = el('p', 'Keep this course tab open while BetterCrowdmark exports your selections in a separate tab.');
+    const intro = el('p', 'BetterCrowdmark prepares your PDFs in the background while you stay on this course.');
     const modeLabel = el('label', 'PDF format', 'cbf-bulk-format');
     const mode = el('select');
-    for (const [value, label] of [['clean', 'Without feedback'], ['feedback', 'With feedback']]) {
+    for (const [value, label] of [['clean', 'Without feedback'], ['feedback', 'With feedback when released']]) {
       const option = el('option', label);
       option.value = value;
       mode.append(option);
@@ -649,7 +900,7 @@
     const choices = el('fieldset', '', 'cbf-bulk-choices');
     choices.append(el('legend', 'Assignments'));
     const list = el('div', '', 'cbf-bulk-list');
-    const rows = courseLinks().map(item => {
+    const rows = courseLinks().filter(item => !selection || selection.has(item.url)).map(item => {
       const label = el('label');
       const input = el('input');
       input.type = 'checkbox';
@@ -672,7 +923,9 @@
         dialog.close();
       } else if (!cancelled) {
         cancelled = true;
-        showStatus('Stopping after the current assessment…');
+        close.disabled = true;
+        showStatus('Stopping export…');
+        bulkController?.abort();
       }
     });
     close.className = 'cbf-button';
@@ -683,42 +936,59 @@
         return;
       }
       running = true;
+      const controller = bulkController = new AbortController();
+      const { signal } = controller;
       start.disabled = true;
       mode.disabled = true;
       choices.disabled = true;
       close.textContent = 'Stop export';
       close.focus();
-      const files = [];
-      const failures = [];
+      const pdfs = [];
+      const errors = [];
       let bytes = 0;
+      let checked = 0;
+      const progress = () => {
+        if (!cancelled) showStatus(`Exporting PDFs · ${checked} of ${selected.length} checked`);
+      };
       try {
-        for (let i = 0; i < selected.length && !cancelled; i++) {
-          const item = selected[i];
-          showStatus('Exporting ' + (i + 1) + ' of ' + selected.length + ' · ' + item.name);
+        gradeJob?.controller.abort();
+        await gradeJob?.promise;
+        progress();
+        await CBFCommon.runCourseBatch(selected, 'pdf', () => !cancelled && courseScope() === batchScope, async (item, index, lane) => {
           try {
-            const result = await chrome.runtime.sendMessage({
-              type: 'CBF_BULK_ONE', courseURL, url: item.url, feedback: mode.value === 'feedback'
-            });
-            if (!result?.data) throw Error(result?.error || 'No returned pages');
-            const data = Uint8Array.from(atob(result.data), char => char.charCodeAt(0));
+            const response = await readCourseAssessment(course, item.url, 'pdf', lane, signal, mode.value === 'feedback');
+            if (!response?.data) throw Error('No submission PDF was available.');
+            const data = await decodeBase64(response.data);
             if (bytes + data.length > 200e6) throw Error('ZIP memory limit reached');
             bytes += data.length;
-            files.push({ name: item.name + '.pdf', data });
+            pdfs[index] = { name: item.name + '.pdf', data };
           } catch (error) {
-            failures.push(item.name + ': ' + error.message);
+            if (!cancelled) errors[index] = item.name + ': ' + error.message;
           }
-        }
+          checked++;
+          progress();
+        });
       } finally {
-        const cleanup = await localMessage({ type: 'CBF_BULK_FINISH', courseURL });
-        if (!cleanup?.ok) failures.push('Could not close the export tab: ' + (cleanup?.error || 'connection closed'));
+        const released = await releaseCourseWorker(course);
+        if (!released?.ok) errors.push(released?.error || 'Could not close the temporary assessment tabs.');
+        bulkController = null;
       }
+      const files = pdfs.filter(Boolean);
+      const failures = errors.filter(Boolean);
       const count = files.length;
       let saved = false;
       if (cancelled) failures.push('Cancelled: remaining assessments not processed.');
       if (failures.length) files.push({ name: 'export-report.txt', data: new TextEncoder().encode(failures.join('\n')) });
       try {
         if (count) {
-          saveBlob(CBFZip.zip(files), CBFCommon.safeName(new URL(courseURL).pathname.split('/').filter(Boolean).at(-1)) + '-assignments.zip');
+          close.disabled = true;
+          showStatus('Preparing ZIP…');
+          const zip = await CBFZip.zipAsync(files, yieldToPage);
+          if (courseScope() !== batchScope) {
+            showStatus('The course or account changed before the download completed.', 'error');
+            return;
+          }
+          saveBlob(zip, CBFCommon.safeName(new URL(courseURL).pathname.split('/').filter(Boolean).at(-1)) + '-assignments.zip');
           saved = true;
           const summary = count + (count === 1 ? ' PDF exported.' : ' PDFs exported.');
           showStatus(failures.length ? summary + ' See the export report for skipped or interrupted items.' : summary, 'success');
@@ -729,6 +999,7 @@
         showStatus('Could not create the ZIP. Try exporting fewer assessments.', 'error');
       } finally {
         running = false;
+        close.disabled = false;
         close.textContent = 'Close';
         if (!saved) {
           cancelled = false;
@@ -750,7 +1021,7 @@
     });
     dialog.addEventListener('close', () => {
       dialog.remove();
-      $('#cbf-bulk')?.focus();
+      (trigger?.isConnected ? trigger : $('#cbf-bulk'))?.focus();
     });
     document.body.append(dialog);
     dialog.showModal();
@@ -766,22 +1037,26 @@
     if (restoreFocus) trigger.focus();
   }
 
-  function installExport(toolbar) {
+  function installExport(hasSubmission, withFeedback, graded) {
     const old = assessmentTools.querySelector('#cbf-pdf');
-    const print = toolbar && toolbar.querySelector('button:has(.feather-printer)');
-    if (!settings.pdf || !print) {
+    if (!settings.pdf || !hasSubmission) {
       old?.remove();
       return;
     }
-    if (old) return;
+    if (old?.dataset.feedback === String(withFeedback) && old.dataset.graded === String(graded)) return;
+    old?.remove();
     const wrap = el('div');
     wrap.id = 'cbf-pdf';
+    wrap.dataset.feedback = String(withFeedback);
+    wrap.dataset.graded = String(graded);
     const menu = el('div', '', 'cbf-ui');
     menu.id = 'cbf-menu';
     menu.hidden = true;
-    const trigger = toolbarButton('Download PDF', () => {
-      if (busy) return;
-      if (!menu.hidden) {
+    const trigger = toolbarButton(graded && !withFeedback ? 'Download original PDF' : 'Download PDF', () => {
+      if (busy || bulkController) return;
+      if (!withFeedback) {
+        download(false, trigger);
+      } else if (!menu.hidden) {
         hideExportMenu();
       } else {
         menu.hidden = false;
@@ -789,10 +1064,12 @@
       }
     }, 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
     trigger.id = 'cbf-pdf-trigger';
-    trigger.setAttribute('aria-controls', menu.id);
-    trigger.setAttribute('aria-expanded', 'false');
-    for (const feedback of [true, false]) {
-      const option = button(feedback ? 'With feedback' : 'Without feedback', () => {
+    if (withFeedback) {
+      trigger.setAttribute('aria-controls', menu.id);
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+    for (const feedback of withFeedback ? [false, true] : []) {
+      const option = button(feedback ? 'Graded submission with annotations' : 'Original submission', () => {
         hideExportMenu(true);
         download(feedback, trigger);
       });
@@ -829,8 +1106,9 @@
         || sender.url !== chrome.runtime.getURL('popup.html') || message.url !== location.href) return;
     const route = CBFCommon.studyRoute(location.href);
     const graded = route?.type === 'assessment' && !!$('.score-view__actions');
-    const controls = { bulk: '#cbf-bulk', feedback: '#cbf-launcher', pdf: '#cbf-pdf-trigger', bookmark: '#cbf-bookmark' };
-    const allowed = route?.type === 'course' ? ['bulk'] : graded ? ['feedback', 'pdf', 'bookmark'] : [];
+    const controls = { bulk: '#cbf-bulk', grades: '#cbf-course-sync', feedback: '#cbf-launcher', pdf: '#cbf-pdf-trigger', bookmark: '#cbf-bookmark' };
+    const allowed = route?.type === 'course' ? ['bulk', 'grades'] : graded ? ['feedback', 'pdf', 'bookmark']
+      : route?.type === 'assessment' ? ['pdf'] : [];
     const available = allowed.filter(action => {
       const control = $(controls[action]);
       return control && !control.hidden && !control.disabled && control.getClientRects().length > 0;
@@ -849,20 +1127,26 @@
   });
 
   CBFExtract.observe(snapshot=>{
+    courseSnapshot = snapshot.pageType === 'course' ? snapshot : null;
     if (savedIdentity !== CBFCachePage.identity() || savedURL !== assessment()) loadSaved();
     if (bookmarkCourse !== CBFCommon.courseURL(location.href) || courseIdentity !== CBFCachePage.identity()) loadCourseBookmarks();
+    if (courseCacheScope !== courseScope()) loadCourseCache();
     refresh();
     CBFStudy.mount();
+    if (document.hidden) return;
     CBFCachePage.sync(snapshot).then(result => {
-      if (result?.ok) CBFStudy.refreshHistory(snapshot.url);
+      if (result?.ok) {
+        CBFStudy.refreshHistory(snapshot.url);
+        if (snapshot.url === CBFCommon.courseURL(location.href)) loadCourseCache();
+      }
     });
   },{
     contextKey: () => [CBFCachePage.identity(), sidebarHelp()?.previousElementSibling !== sidebarSettings,
-      CBFStudy.needsMount()],
+      CBFStudy.needsMount(), courseViewKey()],
     debounceMs:150,
     ignoreMutation:mutation=>{
       const target=mutation.target?.nodeType===1?mutation.target:mutation.target?.parentElement;
-      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,#cbf-sidebar-settings,#cbf-study,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark');
+      return !!target?.closest?.('#cbf-panel,#cbf-assessment-tools,.cbf-review-dialog,#cbf-sidebar-settings,#cbf-study,.cbf-side,#cbf-bulk-dialog,#cbf-bulk,#cbf-page-notice,#cbf-bookmark,#cbf-course-controls,.cbf-course-grade,.cbf-course-select');
     }
   });
 })();

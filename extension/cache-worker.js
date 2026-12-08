@@ -47,7 +47,7 @@
   const savedKey = student => 'saved:' + student;
   async function savedState(student) {
     const key = savedKey(student);
-    return (await chrome.storage.local.get(key))[key] || { bookmarks: {}, corrections: {} };
+    return { bookmarks: {}, corrections: {}, questionBookmarks: {}, ...(await chrome.storage.local.get(key))[key] };
   }
 
   async function removeBookmark(student, url) {
@@ -107,6 +107,16 @@
     if (route.type === 'index') await withBookmarks(result, account.student);
     return { ok: true, ...result };
   }
+
+  function saveCourseMarks({ courseURL, targetURL, student, visitAt, marks }) {
+    const course = pageRoute(courseURL), target = pageRoute(targetURL);
+    if (course?.type !== 'course' || target?.type !== 'assessment' || !marks?.score) return Promise.resolve(false);
+    const operation = queue.then(() => save({ student, url: target.url, capturedAt: Date.now(), visitAt,
+      snapshot: { schemaVersion: 1, course: { id: course.id }, assessment: marks } }, target));
+    queue = operation.catch(() => {});
+    return operation;
+  }
+  globalThis.CBFSaveCourseMarks = saveCourseMarks;
 
   async function handle(message, sender) {
     const extensionView = POPUP && sender.id === chrome.runtime.id && !sender.tab
@@ -169,9 +179,16 @@
         const correction = url + '|' + message.hash;
         if (message.checked) state.corrections[correction] = true;
         else delete state.corrections[correction];
+      } else if (message.action === 'question-bookmark' && !extensionView) {
+        if (typeof message.question !== 'string' || !/^(?:id|label):[^|\u0000-\u001f]{1,240}$/.test(message.question)
+            || typeof message.checked !== 'boolean') return { ok: false };
+        const question = url + '|' + message.question;
+        if (message.checked) state.questionBookmarks[question] = true;
+        else delete state.questionBookmarks[question];
       } else return { ok: false };
       state.bookmarks = Object.fromEntries(Object.entries(state.bookmarks).slice(-150));
       state.corrections = Object.fromEntries(Object.entries(state.corrections).slice(-500));
+      state.questionBookmarks = Object.fromEntries(Object.entries(state.questionBookmarks).slice(-250));
       await chrome.storage.local.set({ [key]: state });
       return { ok: true };
     }
