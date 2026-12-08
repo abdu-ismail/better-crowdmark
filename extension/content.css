@@ -123,6 +123,19 @@ a > .cbf-course-bookmark {
   fill: currentColor;
 }
 #cbf-bulk { justify-self: end; }
+html[data-cbf-page="course"] main .assessment-status.is-graded {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border: 1px solid #c0dcd2;
+  border-radius: 24px;
+  background-color: #f2f7f6;
+  color: #038153;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: nowrap;
+}
 .cbf-worker-label { padding: 8px 16px; color: var(--cbf-brand-hover); background: var(--cbf-brand-soft); }
 
 @media screen {

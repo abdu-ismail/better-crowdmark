@@ -58,6 +58,9 @@ Open `tests/course-browser.html` for the course controls and `tests/course-backg
 ## Appearance and keyboard navigation
 
 - [ ] Switch between Light, Dark, and System in the popup. Change the system theme with an open Crowdmark tab and confirm System follows it. Reload to verify preferences persist.
+- [ ] On the course list in Dark, verify that the assessment count on each course card and the Archived courses link and icon are readable. Tab to the link to check its focused state.
+- [ ] In Dark, open My Account from a course. Check the headings, panels, text and password fields, time zone menu, and keyboard focus. Switch to Light, then navigate back to the course.
+- [ ] Check a course with no released test results or no assigned work. Both empty-state notices should have readable text and a dark surface in Dark mode.
 - [ ] On a course and a graded assignment, toggle higher contrast, compact lists, interface text size, and reduced motion independently. Verify larger text wraps and controls have clear focus indicators.
 - [ ] Compare original handwritten work, transparent diagrams, MathJax notation, and instructor annotation layers in light and dark. Their rendering should match. Check an unrelated tab for style leakage.
 - [ ] Tab to **Skip to assignments** on a course and confirm it focuses the first matching link. Open a graded PDF menu with Arrow Down, navigate with arrows or Home/End, and restore focus with Escape.

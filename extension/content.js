@@ -490,7 +490,9 @@
   }
 
   function refresh() {
-    appearance.update(settings, CBFCommon.studyRoute(location.href)?.type);
+    const appearancePage = /^\/student\/account\/?$/.test(location.pathname)
+      ? 'account' : CBFCommon.studyRoute(location.href)?.type;
+    appearance.update(settings, appearancePage);
     const nativeToolbar = assessment() && $('.score-view__actions');
     const rawPages = extractedPages();
     const data = collect(rawPages);

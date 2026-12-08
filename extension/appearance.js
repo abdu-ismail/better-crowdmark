@@ -18,7 +18,7 @@
     const motion = doc.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
     let settings = CBFCommon.defaults, page;
     function apply() {
-      const enabled = popup || ['index', 'course', 'assessment'].includes(page);
+      const enabled = popup || ['index', 'course', 'assessment', 'account'].includes(page);
       const mode = resolve(settings, media.matches, motion.matches);
       html.toggleAttribute('data-cbf-dark', enabled && mode.dark);
       html.toggleAttribute('data-cbf-contrast', enabled && mode.contrast);

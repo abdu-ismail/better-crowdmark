@@ -60,7 +60,7 @@ No build step or dependency installation is required.
 - Open **Grade calculator** on a course to enter your own category weights and grading scale. Import Crowdmark grades, using exact marks when available, or add assessments manually. Save what-if scenarios and check the exam score you need. All results are unofficial estimates.
 - **Export grades** downloads a CSV of every assignment in the native list, including rows hidden by search or filters. Missing marks stay blank.
 - Configure the course controls individually under **Settings → Course assignment tools** in the popup. Grade colors are off by default.
-- Use **Appearance** in the popup for Light, Dark, or System theme, higher contrast, reduced motion, compact assignment lists, and text sizing. The dark theme applies to page controls and navigation while the original submission and grading marks keep their native colors. System reduced motion is always respected.
+- Use **Appearance** in the popup for Light, Dark, or System theme, higher contrast, reduced motion, compact assignment lists, and text sizing. The dark theme covers My Account, course pages, and assignment controls. Submissions and grading marks keep their native colors. System reduced motion is always respected.
 - Keyboard enhancements add focus outlines, a shortcut to the assignment list, and arrow-key navigation in the PDF menu. The popup stores each preference locally.
 
 ## Privacy and local data

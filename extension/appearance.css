@@ -45,7 +45,7 @@ html[data-cbf-contrast]:not([data-cbf-dark]) .cbf-course-controls { --cbf-course
 html[data-cbf-dark] .cbf-course-grade-indicator[data-tone="middle"] { background: #e0c898; }
 
 @media screen {
-html:is([data-cbf-page="course"], [data-cbf-page="index"])[data-cbf-dark] body {
+html:is([data-cbf-page="course"], [data-cbf-page="index"], [data-cbf-page="account"])[data-cbf-dark] body {
   background-color: var(--cbf-canvas);
 }
 html:is([data-cbf-page="course"], [data-cbf-page="index"])[data-cbf-dark]
@@ -57,6 +57,93 @@ html[data-cbf-page][data-cbf-dark] :is(.main-topbar, .student-sidenav, .account-
   .cm-assignment__header-top-content, .header-section__total-score, #cbf-assessment-tools) {
   background-color: var(--cbf-surface);
   border-color: var(--cbf-line);
+}
+html[data-cbf-page="account"][data-cbf-dark] :is(.main-wrapper, .cm-account .panel) {
+  background-color: var(--cbf-canvas);
+  color: var(--cbf-ink);
+  color-scheme: dark;
+}
+html[data-cbf-page="account"][data-cbf-dark] .mobile-topbar { background-color: var(--cbf-surface); }
+html[data-cbf-page="account"][data-cbf-dark] .mobile-topbar :is(.account-menu__trigger, .mobile-topbar__menu-button) {
+  color: var(--cbf-brand);
+}
+html[data-cbf-page="account"][data-cbf-dark] .cm-account
+  :is(h1, h2, p, label, legend) { color: var(--cbf-ink); }
+html[data-cbf-page="account"][data-cbf-dark] .cm-account
+  :is(.u-lighter-text, .pretty-date) { color: var(--cbf-muted); }
+html[data-cbf-page="account"][data-cbf-dark] .cm-account
+  :is(input:not([type="file"]), select, textarea) {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-control-line);
+  color: var(--cbf-ink);
+}
+html[data-cbf-page="account"][data-cbf-dark] .cm-account :is(input, textarea)::placeholder {
+  color: var(--cbf-muted);
+  opacity: 1;
+}
+html[data-cbf-page="account"][data-cbf-dark] .cm-account
+  :is(.avatar-uploader__edit-icon, .account__connection-icon-container) {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-line);
+  color: var(--cbf-brand);
+}
+html[data-cbf-page="account"][data-cbf-dark] .cm-account
+  :is(a:not(.button), .link--button, .delete-link-icon) { color: var(--cbf-brand); }
+html[data-cbf-page="account"][data-cbf-dark] .cm-account .delete-link-icon:is(:hover, :focus-visible) {
+  color: var(--cbf-danger);
+}
+html[data-cbf-page="account"][data-cbf-dark] .cm-account :focus-visible {
+  outline: 2px solid var(--cbf-brand);
+  outline-offset: 2px;
+}
+html[data-cbf-page][data-cbf-dark] .student-drawer__profile {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-line);
+  color: var(--cbf-ink);
+}
+html[data-cbf-page][data-cbf-dark] .student-drawer__profile .profile__details-email { color: var(--cbf-muted); }
+html[data-cbf-page][data-cbf-dark] .student-drawer__profile :is(.student-drawer__close, .profile__back-button) {
+  color: var(--cbf-brand);
+}
+html[data-cbf-page][data-cbf-dark]
+  .student-drawer:has(.student-activity-list, a[href*="verifying-a-students-submission-attempt"]) {
+  background-color: var(--cbf-canvas);
+  color: var(--cbf-ink);
+}
+html[data-cbf-page][data-cbf-dark]
+  .student-drawer:has(.student-activity-list, a[href*="verifying-a-students-submission-attempt"])
+  :is(.descriptive-header__heading, h3) { color: var(--cbf-ink); }
+html[data-cbf-page][data-cbf-dark]
+  .student-drawer:has(.student-activity-list, a[href*="verifying-a-students-submission-attempt"])
+  :is(.descriptive-header__subheading, .activity__time, .fallback-email) { color: var(--cbf-muted); }
+html[data-cbf-page][data-cbf-dark]
+  .student-drawer:has(.student-activity-list, a[href*="verifying-a-students-submission-attempt"])
+  :is(a, .button--reset, .student-drawer__empty-state-icon) { color: var(--cbf-brand); }
+html[data-cbf-page][data-cbf-dark] .student-activity-list :is(.activity__divider, .icon__container) {
+  border-color: var(--cbf-line);
+}
+html[data-cbf-page][data-cbf-dark] .student-activity-list .icon__container.is-action,
+html[data-cbf-page][data-cbf-dark]
+  .student-drawer:has(a[href*="verifying-a-students-submission-attempt"]) .student-drawer__empty-state-icon {
+  background-color: var(--cbf-brand-soft);
+  color: var(--cbf-brand);
+}
+html[data-cbf-page][data-cbf-dark]
+  :is(.student-activity-list .icon__container.has-failed, .student-activity-list .callout--alert) {
+  border-color: var(--cbf-danger-notice-line);
+  background-color: var(--cbf-danger-soft);
+  color: var(--cbf-danger);
+}
+html[data-cbf-page][data-cbf-dark] :is(.student-activity-list .icon__container.is-complete,
+  .student-drawer:has(.student-activity-list, a[href*="verifying-a-students-submission-attempt"]) .callout--success,
+  button.badge--success[aria-label="Show submission log"], .cm-account .badge--success),
+html[data-cbf-page="course"][data-cbf-dark] main .assessment-status.is-graded {
+  border-color: #466b62;
+  background-color: #203833;
+  color: #8ce1b4;
+}
+html[data-cbf-page][data-cbf-dark] button.badge--success[aria-label="Show submission log"]:is(:hover, :focus-visible) {
+  background-color: #294940;
 }
 html[data-cbf-page="course"][data-cbf-dark] main table:has(> tbody a[href*="/student/assessments/"]) {
   background-color: var(--cbf-canvas);
@@ -75,6 +162,12 @@ html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main .
   border-color: var(--cbf-line);
   color: var(--cbf-ink);
 }
+html[data-cbf-page="course"][data-cbf-dark] main
+  .student-assessment-list__section > .callout:not([class*="callout--"]) {
+  background-color: var(--cbf-surface);
+  border-color: var(--cbf-line);
+  color: var(--cbf-ink);
+}
 html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main
   :is(.callout--info a, .callout--info .feather, .student-courses-upcoming-due__empty .feather) {
   color: var(--cbf-brand);
@@ -82,6 +175,15 @@ html:is([data-cbf-page="index"], [data-cbf-page="course"])[data-cbf-dark] main
 html[data-cbf-page="index"][data-cbf-dark] main table:has(> tbody a[href*="/student/courses/"]) :is(th, td) {
   background-color: var(--cbf-surface);
   border-color: var(--cbf-line);
+}
+html[data-cbf-page="index"][data-cbf-dark] main .courses__card > .card__heading + div {
+  color: #fff;
+}
+html[data-cbf-page="index"][data-cbf-dark] main a.link--icon:is([href="/student/course-archive"], [href^="/student/course-archive?"]) {
+  color: var(--cbf-brand);
+}
+html[data-cbf-page="index"][data-cbf-dark] main a.link--icon:is([href="/student/course-archive"], [href^="/student/course-archive?"]):is(:hover, :focus-visible) {
+  color: var(--cbf-brand-hover);
 }
 html[data-cbf-page]:is([data-cbf-dark], [data-cbf-contrast]) :is(.main-topbar, .student-sidenav,
   .cm-assignment__header-top-content, .header-section__total-score) :is(h1, h2, .main-topbar__breadcrumb div,
@@ -105,7 +207,7 @@ html:is([data-cbf-page="course"], [data-cbf-page="index"]):is([data-cbf-dark], [
   color: var(--cbf-ink);
 }
 html[data-cbf-page="course"]:is([data-cbf-dark], [data-cbf-contrast]) main
-  table:has(> tbody a[href*="/student/assessments/"]) :is(th, td, time, small, .assessment-status),
+  table:has(> tbody a[href*="/student/assessments/"]) :is(th, td, time, small, .assessment-status:not(.is-graded)),
 html[data-cbf-page="index"]:is([data-cbf-dark], [data-cbf-contrast]) main
   table:has(> tbody a[href*="/student/courses/"]) :is(th, td, time) { color: var(--cbf-ink); }
 html:is([data-cbf-page="course"], [data-cbf-page="index"]):is([data-cbf-dark], [data-cbf-contrast]) main

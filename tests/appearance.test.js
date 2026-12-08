@@ -56,6 +56,13 @@ test('system changes update open pages and unsupported routes clear appearance s
   assert.ok(attributes.has('data-cbf-dark'));
   controller.update(settings, 'assessment');
   assert.ok(!attributes.has('data-cbf-compact'));
+  controller.update(settings, 'account');
+  assert.equal(attributes.get('data-cbf-page'), 'account');
+  assert.ok(attributes.has('data-cbf-dark'));
+  assert.ok(!attributes.has('data-cbf-compact'));
+  palette.matches = false;
+  palette.callback();
+  assert.ok(!attributes.has('data-cbf-dark'));
   controller.update(settings, 'unknown');
   assert.equal(attributes.size, 0);
   assert.equal(properties.size, 0);
