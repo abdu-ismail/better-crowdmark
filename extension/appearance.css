@@ -53,6 +53,17 @@ html:is([data-cbf-page="course"], [data-cbf-page="index"])[data-cbf-dark]
   background-color: var(--cbf-canvas);
   border-color: var(--cbf-canvas);
 }
+html[data-cbf-page][data-cbf-dark] #cbf-study .cbf-study-table table {
+  background-color: var(--cbf-canvas);
+}
+html[data-cbf-page][data-cbf-dark] #cbf-study .cbf-study-table :is(thead, tbody, tr, th, td) {
+  background-color: transparent;
+  border-color: var(--cbf-line);
+  color: var(--cbf-ink);
+}
+html[data-cbf-page][data-cbf-dark] #cbf-study .cbf-study-table thead {
+  background-color: var(--cbf-surface);
+}
 html[data-cbf-page][data-cbf-dark] :is(.main-topbar, .student-sidenav, .account-menu__dropdown,
   .cm-assignment__header-top-content, .header-section__total-score, #cbf-assessment-tools) {
   background-color: var(--cbf-surface);

@@ -30,7 +30,15 @@
   <header class="main-header"><h1>Practice course</h1></header>
   <details id="cbf-study" class="cbf-ui cbf-study" open>
     <summary>BetterCrowdmark course tools</summary>
-    <div class="cbf-study-body">Cached grades</div>
+    <div class="cbf-study-body">
+      <h3>Cached grade summary</h3>
+      <div class="cbf-study-table" role="region" tabindex="0" aria-label="Cached grades by course">
+        <table>
+          <thead><tr><th scope="col">Course</th><th scope="col">Percentage</th></tr></thead>
+          <tbody><tr><th scope="row">Example course</th><td>80%</td></tr></tbody>
+        </table>
+      </div>
+    </div>
   </details>
   <section id="cbf-course-controls" class="cbf-ui cbf-course-controls">
     BetterCrowdmark assignment tools
@@ -77,7 +85,7 @@
       </div>
     </section>
   </div>
-  <table><thead><tr><th>Title</th><th>Status</th></tr></thead><tbody><tr>
+  <table id="fixture-assignments"><thead><tr><th>Title</th><th>Status</th></tr></thead><tbody><tr>
     <td><a href="/student/assessments/example">Example</a></td>
     <td><button class="badge badge--success feather-icon" aria-label="Show submission log" type="button">Submitted</button></td>
   </tr><tr>
@@ -148,7 +156,14 @@ try {
     styling('math').fontSize
   ];
   const work = originals();
+  const cachedTable = '#cbf-study .cbf-study-table ';
   appearance.update(flags, 'index');
+  check(styling(cachedTable + 'table').backgroundColor === 'rgb(17, 25, 35)'
+    && styling(cachedTable + 'thead').backgroundColor === 'rgb(26, 38, 51)', 'Cached grade table did not use dark surfaces');
+  for (const part of ['tbody', 'tr', 'th', 'td']) {
+    check(styling(cachedTable + part).backgroundColor === 'rgba(0, 0, 0, 0)'
+      && styling(cachedTable + part).color === 'rgb(255, 255, 255)', 'A native table color overrode dark mode');
+  }
   check(styling('.courses__card > div').color === 'rgb(255, 255, 255)'
     && styling('.courses__card').backgroundColor === 'rgb(8, 120, 161)'
     && contrast('#fff', '#0878a1') >= 4.5, 'Assessment count is hard to read on the native course card');
@@ -193,11 +208,12 @@ try {
       'Select all checkbox lacks room for the checkmark or focus outline');
   }
   for (const part of ['table', 'thead', 'tbody', 'tr', 'th', 'td']) {
-    check(styling(part).backgroundColor === styling('body').backgroundColor, part + ' did not match the page background');
+    const selector = part === 'table' ? '#fixture-assignments' : '#fixture-assignments ' + part;
+    check(styling(selector).backgroundColor === styling('body').backgroundColor, part + ' did not match the page background');
   }
   checkPalette();
-  check(styling('td').paddingTop === '5px', 'compact mode missed the assignment table');
-  check(styling('td').fontSize === '19.5px', 'course text did not scale');
+  check(styling('#fixture-assignments td').paddingTop === '5px', 'compact mode missed the assignment table');
+  check(styling('#fixture-assignments td').fontSize === '19.5px', 'course text did not scale');
   check(styling('.cbf-ui').fontSize === '18.2px', 'extension text did not scale');
   check(styling('.student-sidenav').backgroundColor === 'rgb(26, 38, 51)', 'dark mode missed the native sidebar');
   check(styling('.cbf-button').transitionDuration === '1e-06s' || parseFloat(styling('.cbf-button').transitionDuration) < .001,
@@ -226,10 +242,11 @@ try {
   check(styling('button[aria-label="Show submission log"]').backgroundColor === 'rgb(242, 247, 246)', 'Submitted badge changed in light mode');
   check(styling('.assessment-status.is-graded').backgroundColor === 'rgb(242, 247, 246)', 'Graded did not pick up the light badge styling');
   check(styling('.cbf-course-fields input').borderTopColor === 'rgb(213, 220, 232)', 'Course field borders changed in light mode');
-  check(styling('td').backgroundColor === 'rgb(255, 255, 255)'
+  check(styling('#fixture-assignments td').backgroundColor === 'rgb(255, 255, 255)'
     && styling('.student-panel').backgroundColor === 'rgb(244, 246, 250)'
     && styling('.callout--info').backgroundColor === 'rgb(239, 249, 255)', 'Light-mode surfaces changed');
   appearance.update(CBFCommon.defaults, 'index');
+  check(styling(cachedTable + 'td').backgroundColor === 'rgb(255, 255, 255)', 'Light-mode cached grades changed');
   check(styling('.courses__card > div').color === 'rgb(225, 240, 250)'
     && styling('.link--icon').color === 'rgb(8, 120, 161)', 'Course count or archive link changed in light mode');
   appearance.update(flags, 'account');
@@ -247,7 +264,7 @@ try {
   check(styling('#fixture-no-results').backgroundColor === 'rgb(255, 255, 255)'
     && styling('#fixture-no-assignments').color === 'rgb(25, 25, 25)', 'Light-mode course notices changed');
   appearance.update(CBFCommon.defaults, 'unknown');
-  check(styling('.student-sidenav').backgroundColor === 'rgb(255, 255, 255)' && styling('td').paddingTop === '16px',
+  check(styling('.student-sidenav').backgroundColor === 'rgb(255, 255, 255)' && styling('#fixture-assignments td').paddingTop === '16px',
     'appearance styles leaked outside a supported route');
   find('#result').textContent = 'PASS';
 } catch (error) { document.querySelector('#result').textContent = 'FAIL: ' + error.message; }
